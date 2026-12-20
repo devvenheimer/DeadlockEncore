@@ -62,6 +62,7 @@ function panel(type,parent,id,attrs={}) {
       if(!accepted) throw new Error('test unavailable');
       if(dropStop && value==='footlights_stop') return;
       const symbol=value.slice('footlights_'.length);
+      assert.equal(this.parent.style.opacity,'0');
       if (symbol==='dance14' && process.env.ENCORE_SWITCH_CASE) {
         tidyTimes.push(now);
         const t=now-tidyTimes[0];
@@ -278,7 +279,8 @@ for(let i=0;i<8;i++){
  }
  assert.equal(title.text,names[i]);
  toggle();checkHidden();assert.deepEqual(writes,burst);
- press(moves[0]);advance(50);press();assert.deepEqual(writes,burst.concat('stop'));
+ checkNoScene();
+ press(moves[0]);advance(100);press();assert.deepEqual(writes,burst.concat('stop'));
  checkNoScene();
  assert.equal(released.at(-1),gains.length);
 }
@@ -299,9 +301,11 @@ if (process.env.ENCORE_SWITCH_CASE) {
     windowStart=90; windowLength=20;
   } else windowStart=1390;
   click(center(6));
+  assert.equal(tidyTimes.length,0);
+  advance(35);
   assert.equal(tidyTimes.length,1);
   assert.equal(gains.length,songs);
-  advance(49);
+  advance(64);
   assert.equal(gains.length,songs);
   advance(1);
   assert.equal(gains.length,songs+1);
@@ -359,7 +363,7 @@ else {
  assert(images[2].uri.endsWith('/poses.vsvg'));
  assert.equal(writes.filter(x=>x==='stop').length,0);
  click(center(0));advance(1600);assert.equal(writes.at(-2),'dance0');
- press(moves[0]);advance(50);press();checkHidden();
+ press(moves[0]);advance(100);press();checkHidden();checkNoScene();
 }
 // All four bindings are read-only. Cancel both before and long after the
 // selector pulse is over. No delayed hold or selector may restart a dance.
@@ -372,7 +376,7 @@ for(const [i,move] of moves.entries()){
   assert.equal(writes[0],'dance'+i);
   if(wait>=1400)assert.equal(writes.at(-1),'hold');
   if(wait>60000)assert.notEqual(released.at(-1),gains.length);
-  press(move);advance(40);
+ press(move);advance(wait>=1400 ? 100 : 40);
   assert.equal(writes.at(-1),'stop',move+' at '+wait);
   const end=writes.length;
   press();advance(1500);
@@ -428,13 +432,13 @@ if (!lobby && slots.length>=16) {
    click(next);click(center(0));advance(1800);
    const mode=mobile?'move':'dance';
    assert.equal(observed,mode+'8');
-   const switchingScene=activeScene();
+   checkNoScene();
    toggle();writes.length=0;
    const before=gains.length;
    ignoreUntil=now+800;
    click(center(7));advance(1800);
    assert.equal(observed,mode+'15','Groove Jam must switch to Showstopper after dropped commands');
-   assert(switchingScene.valid);assert.equal(activeScene(),switchingScene);
+   checkNoScene();
    assert.equal(gains.length,before+1);
    assert.equal(gains.at(-1),'Footlights.D15.V50');
    assert.equal(writes.at(-1),'hold');
@@ -451,7 +455,7 @@ if (!lobby && slots.length>=16) {
  toggle();click(moveButton);assert(moveText.text.endsWith('OFF'));
  click(center(1));advance(1600);toggle();
  const prior=gains.length;writes.length=0;
- click(center(3));assert.equal(writes[0],'dance3');
+ click(center(3));advance(35);assert.equal(writes[0],'dance3');
  assert.equal(gains.length,prior);
  press('MoveForward');advance(200);press();advance(1400);
  assert.equal(gains.length,prior);assert.equal(observed,'idle');
@@ -480,7 +484,7 @@ assert.deepEqual(writes.slice(sequenceLength),sequence('dance3'));checkHidden();
 root.classes.clear();advance(500);
 toggle();click(hud.FindChildTraverse('EncoreCancel'));advance(500);checkHidden();
 assert.equal(writes.filter(x=>x==='stop').length,0);
-toggle();click(moveButton);checkOpen();assert(moveText.text.endsWith('ON'));
+toggle();click(moveButton);advance(55);checkOpen();assert(moveText.text.endsWith('ON'));
 assert.equal(writes.at(-1),lobby?'hold':'unlock');
 press(...moves);advance(2300);checkOpen();
 click(center(1));checkHidden();advance(90);toggle();click(center(6));advance(1600);
@@ -499,7 +503,7 @@ assert.equal(writes.at(-1),'hold');
 toggle();checkOpen();click(force);checkHidden();advance(500);
 assert.deepEqual(writes.slice(-3),['stop','stop','stop']);
 press();writes.length=0;
-toggle();click(center(2));advance(1600);toggle();click(moveButton);checkOpen();
+toggle();click(center(2));advance(1600);toggle();click(moveButton);advance(55);checkOpen();
 assert(moveText.text.endsWith('OFF'));assert.equal(writes.at(-1),lobby?'hold':'lock');
 advance(600);press(moves[1]);advance(100);press();assert.equal(writes.at(-1),'stop');
 checkOpen();click(force);checkHidden();advance(500);
@@ -526,7 +530,7 @@ if(!lobby){
  toggle();click(center(0));advance(550);toggle();click(force);
  const stoppingScene=activeScene();
  toggle();writes.length=0;click(center(1));advance(1500);
- assert.equal(activeScene(),stoppingScene);
+ assert(!stoppingScene.valid);checkNoScene();
  assert(writes.includes('dance1'));
  assert.deepEqual(writes.slice(writes.indexOf('dance1')),sequence('dance1'));
  // Report a fully rejected stop after the bounded retry window.
@@ -557,7 +561,9 @@ toggle();assert.equal(title.text,names[1]);click(force);advance(1350);
 writes.length=0;toggle();click(center(0));advance(60100);
 assert.deepEqual(writes,sequence('dance0'));
 assert.notEqual(released.at(-1),gains.length);
-const controller=hud.FindChildTraverse('EncoreController');
+checkNoScene();
+const controller=elements.filter(p=>p.id==='EncoreController').at(-1);
+toggle();click(force);advance(1400);checkNoScene();
 autoLoad=false;
 controller.events.GameScenePanelSceneUnloaded();
 checkNoScene();
@@ -585,8 +591,8 @@ assert.deepEqual(writes,sequence('dance6'));
 bindings.key_m();advance(150);checkOpen();bindings.key_m();advance(150);checkHidden();
 if(!lobby){
  const songsBeforeUnload=gains.length;
- writes.length=0;toggle();click(center(2));
- rebound.events.GameScenePanelSceneUnloaded();
+ writes.length=0;toggle();click(center(2));advance(35);
+ activeScene().events.GameScenePanelSceneUnloaded();
  checkNoScene();
  advance(1600);assert.deepEqual(writes,['dance2']);
  assert.equal(gains.length,songsBeforeUnload);
@@ -671,7 +677,7 @@ if(!lobby){
    assert.deepEqual(writes,[]);first.badge.heroid=63;
    toggle();click(center(6));advance(1600);toggle();click(force);
    const stopping=activeScene();
-   stopping.events.GameScenePanelSceneUnloaded();writes.length=0;
+   advance(30);stopping.events.GameScenePanelSceneUnloaded();writes.length=0;
    stopping.events.GameScenePanelSceneLoaded();advance(1400);assert.deepEqual(writes,[]);
    checkNoScene();
    abrams.badge.heroid=63;blocked();
@@ -696,7 +702,7 @@ if(!lobby){
      expectedTarget=r.slot===0&&!namedOnly?'!player':r.target;
      writes.length=0;toggle();click(center(6));advance(1600);checkHidden();
      assert.deepEqual(writes,sequence('dance6'));
-     toggle();click(moveButton);click(moveButton);click(force);advance(1350);
+     toggle();click(moveButton);advance(55);click(moveButton);click(force);advance(1350);
      assert.deepEqual(writes.slice(sequenceLength,sequenceLength+2),['unlock','lock']);
      assert(writes.length>=sequenceLength+5 && writes.slice(sequenceLength+2).every(x=>x==='stop'));
      r.row.classes.clear();
@@ -723,9 +729,10 @@ if(!lobby){
    const count=writes.length;
    me.classes.clear();other.classes.add('LocalPlayer');advance(700);
    assert.equal(writes.length,count);assert.equal(released.at(-1),gains.length);
+   advance(1400);checkNoScene();
+   assert.equal(writes.length,count);
    other.classes.clear();
    me.classes.add('LocalPlayer');
-   activeScene().events.GameScenePanelSceneUnloaded();
    autoLoad=false;
    const saved=gains.length;
    toggle();click(center(2));advance(100);

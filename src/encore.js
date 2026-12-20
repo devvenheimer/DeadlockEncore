@@ -141,7 +141,11 @@
             controller.hittest = controller.hittestchildren = false;
             const target = controller;
             $.RegisterEventHandler("GameScenePanelSceneLoaded",target,()=>{
-                if (target === controller) { sceneReady = true; log("Game map scene "+sceneNumber+" loaded"); }
+                if (target === controller) {
+                    sceneReady = true;
+                    sceneHost.style.opacity = "0";
+                    log("Game map scene "+sceneNumber+" loaded");
+                }
             });
             $.RegisterEventHandler("GameScenePanelSceneUnloaded",target,()=>{
                 if (target === controller && sceneReady) resetScene();
@@ -206,11 +210,12 @@
         }
         // END SCENE ADAPTER
         let sceneNumber=0;
-        function releaseController() {
+        function releaseController(keepTarget=false) {
             if (lobby) return;
             // Invalidate callbacks before Panorama starts tearing down the scene.
             const stale = sceneHost, oldPanel = controller, id = sceneNumber;
-            sceneHost = controller = selectedTarget = null;
+            sceneHost = controller = null;
+            if (!keepTarget) selectedTarget = null;
             sceneReady = false;
             if (valid(stale)) {
                 stale.visible = false;
@@ -225,13 +230,13 @@
         }
         function ensureController() {
             if (valid(controller)) return true;
-            releaseController();
+            releaseController(true);
             try {
                 log("Creating scene "+(++sceneNumber));
                 prepareController();
                 return true;
             } catch (e) {
-                releaseController();
+                releaseController(true);
                 log("Scene setup: "+e);
                 status("Animation control unavailable",true);
                 return false;
@@ -306,6 +311,7 @@
                 selectedTarget = local;
             }
             const target = selectedTarget;
+            if (active && target && !valid(controller)) ensureController();
             let sent = (active || force) && writeChoice("stop");
             sceneVisibility();
             if (force || (active && !sent)) {
@@ -316,7 +322,10 @@
                     if (ticket!==playbackId || !current() || selectedTarget!==target) return;
                     // writeChoice checks the live roster against the original slot
                     // and hero again. Never redirect a retry to another hero.
-                    if (writeChoice("stop")) sent=true;
+                    if (writeChoice("stop")) {
+                        sent=true;
+                        if (!force) { releaseController(); return; }
+                    }
                     if (delay===delays[delays.length-1]) {
                         releaseController();
                         if (!sent && force) {
@@ -327,6 +336,20 @@
                 });
             } else releaseController();
             if (wheel.visible) showPreview(-1);
+        }
+        function updateMovementMode() {
+            const ticket=++playbackId, target=selectedTarget;
+            if (!target || !ensureController()) { stop(); return; }
+            const deadline=Date.now()+1500;
+            function apply() {
+                if (ticket!==playbackId || !current() || target!==selectedTarget) return;
+                if (!sceneReady && Date.now()<deadline) { $.Schedule(.025,apply); return; }
+                if (!writeChoice(allowMove ? "unlock" : "lock")) { stop(); return; }
+                $.Schedule(.08,()=>{
+                    if (ticket===playbackId && playing>=0) releaseController(true);
+                });
+            }
+            apply();
         }
         function showPreview(i) {
             if (i >= 0 && slot(i) >= names.length) i = -1;
@@ -401,12 +424,12 @@
                     if (generation !== playbackId || loading !== controller) return;
                     if (!current() || ticket !== releaseId || wheel.visible || modal() ||
                         (!lobby && !allowMove && moving())) {
-                        releaseController();
+                        releaseController(playing>=0);
                         return;
                     }
                     if (sceneReady) { requestDance(i,target); return; }
                     if (Date.now() >= deadline) {
-                        releaseController();
+                        releaseController(playing>=0);
                         status("Scene load unconfirmed",true);
                         return;
                     }
@@ -448,7 +471,11 @@
                         status("Animation control unavailable",true);
                         return;
                     }
-                    if (writeChoice("hold")===false) stop();
+                    if (writeChoice("hold")===false) { stop(); return; }
+                    // The hero graph owns the loop. Retain the identity for
+                    // cancellation, but do not render a map during playback.
+                    log("Releasing scene "+sceneNumber+" during "+names[i]);
+                    releaseController(true);
                 }
                 function send() {
                     if (!ready()) return;
@@ -563,7 +590,7 @@
                         paintButtons();
                         if (playing >= 0) {
                             if (!allowMove && moving()) stop();
-                            else if (!lobby) { playbackId++; writeChoice(allowMove ? "unlock" : "lock"); }
+                            else if (!lobby) updateMovementMode();
                         }
                     } else if (slot(i)<names.length) choose(slot(i));
                 });
@@ -1002,7 +1029,7 @@
             }
             $.Schedule(playing < 0 && !wheel.visible ? 0.025 : 0.016,update);
         }
-        log("HUD ready, mouse wheel enabled / direct switch timing test");
+        log("HUD ready, mouse wheel enabled / short-lived scene test");
         update();
     }
     function boot() {
