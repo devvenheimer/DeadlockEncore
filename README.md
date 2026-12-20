@@ -30,6 +30,12 @@ Encore uses the [network quality graph](docs/HELP.md#why-does-encore-change-the-
 | [Squat Kick](emotes/squat-kick) | [Tidy](emotes/tidy) |
 | [Breakin'](emotes/breakin) | [Showstopper](emotes/showstopper) |
 
+## Reporting issues
+
+[Report a bug on GitHub](https://github.com/devvenheimer/DeadlockEncore/issues/new?title=%5BBug%5D%20). Tell us what you did, what you expected and what happened instead.
+
+Include your Encore version, hero, game mode and any other HUD mods you use. If the problem happens when switching dances, name both emotes in order. A short clip helps too.
+
 ## Contributing
 
 Have a dance you'd like to see in the mod? [Suggest a dance or feature](https://github.com/devvenheimer/DeadlockEncore/issues/new?template=suggestion.yml). No pull request needed.
