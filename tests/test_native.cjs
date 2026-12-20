@@ -62,6 +62,11 @@ function panel(type,parent,id,attrs={}) {
       if(!accepted) throw new Error('test unavailable');
       if(dropStop && value==='footlights_stop') return;
       const symbol=value.slice('footlights_'.length);
+      if (symbol==='dance14' && process.env.ENCORE_SWITCH_CASE) {
+        tidyTimes.push(now);
+        const t=now-tidyTimes[0];
+        if (t<windowStart || t>=windowStart+windowLength) return;
+      }
       if (/^(dance|move)/.test(symbol) && now<rejectUntil) return false;
       if (now<ignoreUntil) return;
       if (symbol==='stop') observed='idle';
@@ -94,9 +99,10 @@ shop.visible=false;
 Object.freeze(shop.style);
 Object.freeze(shop);
 const writes=[];
-function sequence(name) {return [...Array(10).fill(name),'hold'];}
+const tidyTimes=[];
+let windowStart=0, windowLength=Infinity;
+function sequence(name) {return [...Array(39).fill(name),'hold'];}
 const sequenceLength=sequence('dance0').length;
-const handoff=lobby?[]:['stop','stop'];
 let observed='idle',ignoreUntil=0,rejectUntil=0;
 const localImage=panel("CitadelHeroImage",panel("Panel",core,"PlayerLevel"),"HeroImage");
 localImage.heroid=multiplayer?31:64;
@@ -125,7 +131,7 @@ assert(!hud.FindChildTraverse('EncoreNative'));
 function advance(ms){
  const end=now+ms;
  while(queue.length && queue[0].at<=end){
-  const event=queue.shift();now=event.at;event.cb();
+  const event=queue.shift();now=Math.max(now,event.at);event.cb();
  }
  now=end;
 }
@@ -283,6 +289,37 @@ const soundIds=JSON.parse(code.match(/const recorded = (?:\/\*TRACKS\*\/)?(null|
 const pages=Math.ceil(slots.length/8);
 const indicator=hud.FindChildTraverse('EncorePage');
 const prev=hud.FindChildTraverse('EncorePrev'),next=hud.FindChildTraverse('EncoreNext');
+if (process.env.ENCORE_SWITCH_CASE) {
+  toggle();click(next);click(center(5));advance(1800);
+  assert.equal(observed,'dance13');
+  const songs=gains.length;
+  toggle();dropStop=true;
+  if (process.env.ENCORE_SWITCH_CASE==='window') {
+    // Sample one short receptive interval between the old 55 and 125 ms writes.
+    windowStart=90; windowLength=20;
+  } else windowStart=1390;
+  click(center(6));
+  assert.equal(tidyTimes.length,1);
+  assert.equal(gains.length,songs);
+  advance(49);
+  assert.equal(gains.length,songs);
+  advance(1);
+  assert.equal(gains.length,songs+1);
+  if (process.env.ENCORE_SWITCH_CASE==='stall') {
+    advance(tidyTimes[0]+1235-now);
+    // The old final selector and hold both become due during this one frame.
+    now+=149;advance(0);
+    assert.equal(logs.filter(m=>m.includes('Selector gap')).length,1);
+  }
+  advance(2400);
+  console.log(process.env.ENCORE_SWITCH_CASE, 'observed:',observed, 'Tidy writes:',tidyTimes.length, 'new music events:',gains.length-songs);
+  assert.equal(gains.length,songs+1);
+  assert.equal(gains.at(-1),'Footlights.D14.V50');
+  assert.equal(observed,'dance14');
+  assert.equal(writes.at(-1),'hold');
+  assert.equal(tidyTimes.length,new Set(tidyTimes).size);
+  process.exit(0);
+}
 if(pages===1)assert(!prev && !next);
 else {
  writes.length=0;toggle();checkOpen();
@@ -320,7 +357,7 @@ else {
  }
  click(next);assert.equal(indicator.text,'PAGE 1 / '+pages);
  assert(images[2].uri.endsWith('/poses.vsvg'));
- assert.equal(writes.filter(x=>x==='stop').length,handoff.length*(slots.length-9));
+ assert.equal(writes.filter(x=>x==='stop').length,0);
  click(center(0));advance(1600);assert.equal(writes.at(-2),'dance0');
  press(moves[0]);advance(50);press();checkHidden();
 }
@@ -397,7 +434,7 @@ if (!lobby && slots.length>=16) {
    ignoreUntil=now+800;
    click(center(7));advance(1800);
    assert.equal(observed,mode+'15','Groove Jam must switch to Showstopper after dropped commands');
-   assert.equal(activeScene(),switchingScene);
+   assert(switchingScene.valid);assert.equal(activeScene(),switchingScene);
    assert.equal(gains.length,before+1);
    assert.equal(gains.at(-1),'Footlights.D15.V50');
    assert.equal(writes.at(-1),'hold');
@@ -414,7 +451,7 @@ if (!lobby && slots.length>=16) {
  toggle();click(moveButton);assert(moveText.text.endsWith('OFF'));
  click(center(1));advance(1600);toggle();
  const prior=gains.length;writes.length=0;
- click(center(3));assert.equal(writes[0],'stop');
+ click(center(3));assert.equal(writes[0],'dance3');
  assert.equal(gains.length,prior);
  press('MoveForward');advance(200);press();advance(1400);
  assert.equal(gains.length,prior);assert.equal(observed,'idle');
@@ -430,7 +467,7 @@ if (!lobby && slots.length>=16) {
  // Re-selecting the same dance lets the player recover from a missed start.
  toggle();click(center(3));advance(1600);toggle();writes.length=0;
  click(center(3));advance(1600);
- assert.deepEqual(writes,[...handoff,...sequence('dance3')]);
+ assert.deepEqual(writes,['stop','stop',...sequence('dance3')]);
  assert.equal(gains.length,pendingSong+2);
  toggle();click(force);advance(1600);
  console.log('Groove Jam to Showstopper, delayed selectors, movement and rapid switches passed.');
@@ -439,20 +476,20 @@ writes.length=0;
 toggle();click(center(7));advance(70);toggle();checkOpen();advance(1600);
 assert.deepEqual(writes,sequence('dance7'));
 click(center(3));advance(120);root.classes.add('gScoreboardOpen');advance(1600);
-assert.deepEqual(writes.slice(sequenceLength),[...handoff,...sequence('dance3')]);checkHidden();
+assert.deepEqual(writes.slice(sequenceLength),sequence('dance3'));checkHidden();
 root.classes.clear();advance(500);
 toggle();click(hud.FindChildTraverse('EncoreCancel'));advance(500);checkHidden();
-assert.equal(writes.filter(x=>x==='stop').length,handoff.length);
+assert.equal(writes.filter(x=>x==='stop').length,0);
 toggle();click(moveButton);checkOpen();assert(moveText.text.endsWith('ON'));
 assert.equal(writes.at(-1),lobby?'hold':'unlock');
 press(...moves);advance(2300);checkOpen();
 click(center(1));checkHidden();advance(90);toggle();click(center(6));advance(1600);
 assert.deepEqual(writes.slice(-sequenceLength),sequence('move6'));
-assert.equal(writes.filter(x=>x==='stop').length,handoff.length*3);
+assert.equal(writes.filter(x=>x==='stop').length,0);
 if(pages>1){
  toggle();click(next);click(center(0));advance(1600);checkHidden();
  assert.deepEqual(writes.slice(-sequenceLength),sequence('move8'));
- toggle();click(prev);toggle();checkHidden();assert.equal(writes.filter(x=>x==='stop').length,handoff.length*4);
+ toggle();click(prev);toggle();checkHidden();assert.equal(writes.filter(x=>x==='stop').length,0);
 }
 // Crossing the former one-minute limit must not stop or restart playback.
 const settled=writes.length;
@@ -475,7 +512,9 @@ if(!lobby){
    toggle();if(moveText.text.endsWith('ON')!==mobile)click(moveButton);
    click(center(3));advance(550);
    // A silent drop returns the same value as a successful write.
-   toggle();writes.length=0;accepted=mobile;dropStop=mobile;click(force);
+   toggle();accepted=mobile;dropStop=mobile;click(force);
+   // The old selector is allowed until Force stop actually activates.
+   writes.length=0;
    assert.equal(released.at(-1),gains.length);
    advance(470);assert.deepEqual(writes,[]);
    accepted=true;dropStop=false;advance(850);
@@ -545,10 +584,12 @@ rebound.events.GameScenePanelSceneLoaded();advance(1600);
 assert.deepEqual(writes,sequence('dance6'));
 bindings.key_m();advance(150);checkOpen();bindings.key_m();advance(150);checkHidden();
 if(!lobby){
+ const songsBeforeUnload=gains.length;
  writes.length=0;toggle();click(center(2));
  rebound.events.GameScenePanelSceneUnloaded();
  checkNoScene();
- advance(1600);assert.deepEqual(writes,['stop']);
+ advance(1600);assert.deepEqual(writes,['dance2']);
+ assert.equal(gains.length,songsBeforeUnload);
  toggle();checkOpen();
  assert.equal(title.text,'Pick a dance');
  rebound.events.GameScenePanelSceneUnloaded();checkOpen();

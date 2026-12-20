@@ -100,6 +100,7 @@
         hint.style.marginTop = "36%";
         let readyUntil = Date.now()+6000;
         let playing = -1, playbackId = 0, allowMove = false, lastToggle = -Infinity;
+        let pendingSwitch = false;
         let music = null, musicLevel = 50, changeId = 0;
         function silence() {
             changeId++;
@@ -140,7 +141,7 @@
             controller.hittest = controller.hittestchildren = false;
             const target = controller;
             $.RegisterEventHandler("GameScenePanelSceneLoaded",target,()=>{
-                if (target === controller) { sceneReady = true; log("Game map scene loaded"); }
+                if (target === controller) { sceneReady = true; log("Game map scene "+sceneNumber+" loaded"); }
             });
             $.RegisterEventHandler("GameScenePanelSceneUnloaded",target,()=>{
                 if (target === controller && sceneReady) resetScene();
@@ -204,22 +205,29 @@
             }
         }
         // END SCENE ADAPTER
+        let sceneNumber=0;
         function releaseController() {
             if (lobby) return;
             // Invalidate callbacks before Panorama starts tearing down the scene.
-            const stale = sceneHost;
+            const stale = sceneHost, oldPanel = controller, id = sceneNumber;
             sceneHost = controller = selectedTarget = null;
             sceneReady = false;
             if (valid(stale)) {
                 stale.visible = false;
                 stale.DeleteAsync(0);
-                log("Game map scene released");
+                log("Scene "+id+" deletion requested");
+                $.Schedule(.15,()=>{
+                    if (!valid(stale) && !valid(oldPanel)) log("Scene "+id+" removed");
+                    else $.Schedule(.85,()=>log("Scene "+id+
+                        (valid(stale)||valid(oldPanel)?" still valid after 1 second":" removed")));
+                });
             }
         }
         function ensureController() {
             if (valid(controller)) return true;
             releaseController();
             try {
+                log("Creating scene "+(++sceneNumber));
                 prepareController();
                 return true;
             } catch (e) {
@@ -231,6 +239,7 @@
         }
         function resetScene() {
             silence();
+            pendingSwitch=false;
             lastDanceKey = null;
             releaseController();
             sceneReady = false;
@@ -284,7 +293,8 @@
         }
         function stop(force) {
             silence();
-            const active = playing >= 0;
+            const active = playing >= 0 || pendingSwitch;
+            pendingSwitch=false;
             const ticket = ++playbackId;
             playing = -1;
             if (force && !active && !lobby && !selectedTarget) {
@@ -408,7 +418,10 @@
             requestDance(i,target);
         }
         function requestDance(i,target) {
-            const switching = !lobby && playing>=0 && selectedTarget && selectedTarget.key===target.key;
+            const switching = !lobby && (playing>=0 || pendingSwitch) && selectedTarget && selectedTarget.key===target.key;
+            const direct = switching && playing!==i;
+            pendingSwitch=!!direct;
+            if (switching) log("Switch "+(names[playing]||"pending")+" -> "+names[i]+" on scene "+sceneNumber);
             const ticket = ++playbackId;
             if (!lobby) selectedTarget=target;
             silence();
@@ -424,42 +437,100 @@
             }
             function begin() {
                 if (!ready()) return;
-                // The scene setter has no acknowledgement of the rendered pose.
-                // Repeating the same selector cannot restart an active clip.
-                const retries = [.055,.125,.215,.315,.45,.61,.8,1,1.25];
-                function send(last) {
+                // Queue just one future write. A busy frame must not drain a
+                // whole burst, or replace its last selector with hold immediately.
+                const began=Date.now();
+                let previous=began, elapsed=0, fastUntil=256, attempts=0, rejected=0;
+                function finish() {
                     if (!ready()) return;
-                    const sent=writeChoice((allowMove ? "move" : "dance")+i);
-                    if (sent===false || (sent===null && last && playing<0)) {
+                    if (playing!==i) {
                         stop();
                         status("Animation control unavailable",true);
                         return;
                     }
-                    if (!sent || playing===i) return;
-                    if (!lobby) lastDanceKey=target.key;
-                    start=Date.now();
-                    playing=i;
-                    soundtrack();
-                    sceneVisibility();
-                    log("Requested "+names[i]);
-                    if (wheel.visible) showPreview(preview);
+                    if (writeChoice("hold")===false) stop();
                 }
-                send(false);
-                retries.forEach((delay,index)=>{
-                    $.Schedule(delay,()=>send(index===retries.length-1));
-                });
-                $.Schedule(1.38,()=>{
-                    if (ready() && playing===i && writeChoice("hold")===false) stop();
-                });
+                function send() {
+                    if (!ready()) return;
+                    const now=Date.now(), gap=now-previous;
+                    previous=now;
+                    if (now-began>2200) {
+                        log("Selector expired for "+names[i]+" after "+attempts+" writes");
+                        finish();
+                        return;
+                    }
+                    if (gap>=100) {
+                        log("Selector gap "+gap+"ms on "+names[i]+" after "+attempts+" writes");
+                        fastUntil=elapsed+160;
+                    } else elapsed+=Math.max(0,gap);
+                    const sent=writeChoice((allowMove ? "move" : "dance")+i);
+                    if (sent===false) {
+                        stop();
+                        status("Animation control unavailable",true);
+                        return;
+                    }
+                    attempts++;
+                    if (!sent) rejected++;
+                    if (sent && playing!==i) {
+                        if (!lobby) lastDanceKey=target.key;
+                        pendingSwitch=false;
+                        start=Date.now();
+                        playing=i;
+                        if (direct) {
+                            // Match the graph's 65 ms entry blend. A newer
+                            // selection, stop, or volume change owns its own audio.
+                            const song=changeId;
+                            $.Schedule(.065,()=>{
+                                if (song!==changeId || !ready() || playing!==i) return;
+                                soundtrack();
+                                log("Switch audio "+names[i]+" after "+(Date.now()-start)+"ms");
+                            });
+                        } else soundtrack();
+                        sceneVisibility();
+                        log("Requested "+names[i]+" on scene "+sceneNumber+" after "+(start-began)+"ms");
+                        if (wheel.visible) showPreview(preview);
+                    }
+                    if (elapsed>=1240 || attempts>=55) {
+                        log("Selector "+names[i]+" writes="+attempts+" rejected="+rejected+" span="+(now-began)+"ms");
+                        $.Schedule(.085,finish);
+                        return;
+                    }
+                    // Repeating the current selection does not reset its clock.
+                    $.Schedule(elapsed<fastUntil ? .016 : elapsed<640 ? .032 : .060,send);
+                }
+                send();
             }
-            if (!switching) { begin(); return; }
+            // Every pair of different dances has a direct graph transition.
+            // Only replaying the current dance requires an explicit exit.
+            if (!switching || direct) { begin(); return; }
             // Let the old graph finish its 50 ms exit before requesting the
             // next clip. Never leave a delayed stop behind the new selector.
             writeChoice("stop");
             $.Schedule(.04,()=>{
                 if (!ready()) return;
                 writeChoice("stop");
-                $.Schedule(.085,begin);
+                // Retire the old scene after its stop pulse, then start with a
+                // new map binding. Do not equate a sent selector with a pose.
+                const oldScene=controller, oldHost=sceneHost;
+                const earliest=Date.now()+85, deadline=Date.now()+1500;
+                releaseController();
+                function reconnect() {
+                    if (!ready()) return;
+                    const now=Date.now();
+                    if (now>=deadline) {
+                        log("Switch timed out: old panel valid="+valid(oldScene)+" new scene ready="+sceneReady);
+                        stop();
+                        status("Switch timed out. Try again.",true);
+                        return;
+                    }
+                    if (!valid(oldHost) && !valid(oldScene)) {
+                        if (!ensureController()) { stop(); return; }
+                        selectedTarget=target;
+                        if (sceneReady && now>=earliest) { begin(); return; }
+                    }
+                    $.Schedule(.015,reconnect);
+                }
+                $.Schedule(.025,reconnect);
             });
         }
         // Native HUD mouse events use the same local coordinates at every UI scale.
@@ -931,7 +1002,7 @@
             }
             $.Schedule(playing < 0 && !wheel.visible ? 0.025 : 0.016,update);
         }
-        log("HUD ready, mouse wheel enabled");
+        log("HUD ready, mouse wheel enabled / direct switch timing test");
         update();
     }
     function boot() {
