@@ -120,39 +120,31 @@
         const CLOSE = -2, MOVE = -3, STOP = -4, BIND = -7;
         let start = 0, mouseDown = -1, preview = -1;
         let ownsCursor = false, releaseId = 0, finishing = false;
-        let controller = null, sceneReady = false, onSceneTimeout = null;
+        let controller = null, sceneHost = null, sceneReady = false;
+        let lastDanceKey = null;
         let selectedTarget=null, checkTargetAt=0;
         // BEGIN SCENE ADAPTER
         const lobby = false;
         function sceneVisibility() {}
         function sceneControls() {}
         function prepareController() {
-            if (valid(controller)) return;
-            onSceneTimeout=()=>{
-                const stale=controller;
-                controller=null;
-                sceneReady=false;
-                if (valid(stale)) stale.GetParent().DeleteAsync(0);
-            };
-            sceneReady = false;
             // Bind the scene at gameplay time. Apply the camera and game-map
             // flag in the same layout pass, before the panel becomes visible.
-            const host = box(make("Panel",root,"EncoreSceneHost"),32,32,0,0);
-            host.style.horizontalAlign = host.style.verticalAlign = "center";
-            host.style.opacity = "0.05";
-            controller = box(make("CitadelScenePanel",host,"EncoreController",{
+            sceneHost = make("Panel",root,"EncoreSceneHost");
+            box(sceneHost,32,32,0,0);
+            sceneHost.style.horizontalAlign = sceneHost.style.verticalAlign = "center";
+            sceneHost.style.opacity = "0.05";
+            controller = box(make("CitadelScenePanel",sceneHost,"EncoreController",{
                 camera:"default_camera", use_game_map:"true"
             }),32,32,0,0);
             controller.hittest = controller.hittestchildren = false;
             const target = controller;
-            try {
-                $.RegisterEventHandler("GameScenePanelSceneLoaded",target,()=>{
-                    if (target === controller) { sceneReady = true; log("Game map scene loaded"); }
-                });
-                $.RegisterEventHandler("GameScenePanelSceneUnloaded",target,()=>{
-                    if (target === controller && sceneReady) resetScene();
-                });
-            } catch (e) { log("Scene notifications: "+e); }
+            $.RegisterEventHandler("GameScenePanelSceneLoaded",target,()=>{
+                if (target === controller) { sceneReady = true; log("Game map scene loaded"); }
+            });
+            $.RegisterEventHandler("GameScenePanelSceneUnloaded",target,()=>{
+                if (target === controller && sceneReady) resetScene();
+            });
         }
         // EntityNames uses hero data keys, not display names or rig filenames.
         const heroNames={"1": "hero_inferno", "2": "hero_gigawatt", "3": "hero_hornet", "4": "hero_ghost", "6": "hero_atlas", "7": "hero_wraith", "8": "hero_forge", "10": "hero_chrono", "11": "hero_dynamo", "12": "hero_kelvin", "13": "hero_haze", "14": "hero_astro", "15": "hero_bebop", "16": "hero_nano", "17": "hero_orion", "18": "hero_krill", "19": "hero_shiv", "20": "hero_tengu", "25": "hero_warden", "27": "hero_yamato", "31": "hero_lash", "35": "hero_viscous", "50": "hero_synth", "52": "hero_mirage", "58": "hero_viper", "60": "hero_magician", "63": "hero_vampirebat", "64": "hero_drifter", "65": "hero_priest", "66": "hero_frank", "67": "hero_bookworm", "69": "hero_doorman", "72": "hero_punkgoat", "76": "hero_necro", "77": "hero_fencer", "78": "hero_deadpack", "79": "hero_familiar", "80": "hero_werewolf", "81": "hero_unicorn", "84": "hero_ratking", "85": "hero_chessmaster", "86": "hero_artist", "87": "hero_nurse", "88": "hero_baba"};
@@ -212,8 +204,35 @@
             }
         }
         // END SCENE ADAPTER
+        function releaseController() {
+            if (lobby) return;
+            // Invalidate callbacks before Panorama starts tearing down the scene.
+            const stale = sceneHost;
+            sceneHost = controller = selectedTarget = null;
+            sceneReady = false;
+            if (valid(stale)) {
+                stale.visible = false;
+                stale.DeleteAsync(0);
+                log("Game map scene released");
+            }
+        }
+        function ensureController() {
+            if (valid(controller)) return true;
+            releaseController();
+            try {
+                prepareController();
+                return true;
+            } catch (e) {
+                releaseController();
+                log("Scene setup: "+e);
+                status("Animation control unavailable",true);
+                return false;
+            }
+        }
         function resetScene() {
             silence();
+            lastDanceKey = null;
+            releaseController();
             sceneReady = false;
             selectedTarget=null;
             playing = -1;
@@ -268,7 +287,14 @@
             const active = playing >= 0;
             const ticket = ++playbackId;
             playing = -1;
-            if (force && !active && !lobby) selectedTarget=directTarget(false) || selectedTarget;
+            if (force && !active && !lobby && !selectedTarget) {
+                // A previous stop can be silently dropped. Only reopen the
+                // scene to recover a dance we sent to this same local hero.
+                const local = directTarget(false);
+                if (!local || local.key !== lastDanceKey) { releaseController(); return; }
+                if (!ensureController()) return;
+                selectedTarget = local;
+            }
             const target = selectedTarget;
             let sent = (active || force) && writeChoice("stop");
             sceneVisibility();
@@ -281,12 +307,15 @@
                     // writeChoice checks the live roster against the original slot
                     // and hero again. Never redirect a retry to another hero.
                     if (writeChoice("stop")) sent=true;
-                    if (delay===delays[delays.length-1] && !sent && force) {
-                        status("Could not stop dance. Try Force stop again.",true);
-                        log("Force stop unavailable for local hero");
+                    if (delay===delays[delays.length-1]) {
+                        releaseController();
+                        if (!sent && force) {
+                            status("Could not stop dance. Try Force stop again.",true);
+                            log("Force stop unavailable for local hero");
+                        }
                     }
                 });
-            }
+            } else releaseController();
             if (wheel.visible) showPreview(-1);
         }
         function showPreview(i) {
@@ -304,7 +333,7 @@
             releaseId++;
             try {
                 log("Wheel open / local HUD");
-                prepareController();
+                if (lobby) prepareController();
             } catch (e) { log("Scene setup: "+e); }
             cancel.style.backgroundColor = "#00000000";
             hint.visible = false;
@@ -347,15 +376,27 @@
                 log("Missing or ambiguous local hero, skipping dance");
                 return;
             }
+            if (!lobby && !allowMove && moving()) {
+                if (playing >= 0) stop();
+                return;
+            }
+            if (!lobby && !ensureController()) return;
             if (!sceneReady) {
-                status("Waiting for game scene",true);
+                if (lobby) status("Waiting for game scene",true);
+                const loading = controller;
+                const generation = ++playbackId;
                 const ticket = releaseId;
                 const deadline = Date.now()+(lobby ? 5000 : 1500);
                 function waitForScene() {
-                    if (!current() || ticket !== releaseId || wheel.visible || modal()) return;
+                    if (generation !== playbackId || loading !== controller) return;
+                    if (!current() || ticket !== releaseId || wheel.visible || modal() ||
+                        (!lobby && !allowMove && moving())) {
+                        releaseController();
+                        return;
+                    }
                     if (sceneReady) { requestDance(i,target); return; }
                     if (Date.now() >= deadline) {
-                        if (onSceneTimeout) onSceneTimeout();
+                        releaseController();
                         status("Scene load unconfirmed",true);
                         return;
                     }
@@ -395,6 +436,7 @@
                         return;
                     }
                     if (!sent || playing===i) return;
+                    if (!lobby) lastDanceKey=target.key;
                     start=Date.now();
                     playing=i;
                     soundtrack();
@@ -865,6 +907,7 @@
                 playing = -1;
                 playbackId++;
                 if (lobby) writeChoice("stop");
+                releaseController();
                 sceneVisibility();
                 if (wheel.visible) showPreview(preview);
             } else if (!allowMove && moving()) stop();
@@ -873,6 +916,7 @@
         function update() {
             if (!current()) {
                 silence();
+                releaseController();
                 // A replacement HUD already reclaimed the previous cursor.
                 if (valid(root) && root.visible) {
                     hide();

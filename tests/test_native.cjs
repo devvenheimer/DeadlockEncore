@@ -3,6 +3,7 @@ const code=fs.readFileSync(process.argv[2] || __dirname+'/../src/encore.js','utf
 const lobby=code.includes('CitadelHeroScenePanelNew');
 const multiplayer=code.includes('const limitedRigs = {"6":');
 const elements=[], keys={}, entitySounds=[];
+let failSceneCreation=false;
 const namedOnly=code.includes('const firstSlotTarget=null;');
 if(namedOnly)assert(!code.includes('!player'));
 let expectedTarget=lobby?'hero':namedOnly?'hero_drifter':'!player';
@@ -42,6 +43,7 @@ function panel(type,parent,id,attrs={}) {
     }, BHasClass(c){return this.classes.has(c)},
     events:{},SetPanelEvent(n,fn){this.events[n]=fn},SetImage(uri){this.uri=uri}};
   if(type===(lobby?'CitadelHeroScenePanelNew':'CitadelScenePanel')) {
+    if(failSceneCreation)throw new Error('test scene unavailable');
     assert.equal(id,'EncoreController');
     assert.equal(parent.id,'EncoreSceneHost');
     assert(!attrs.map);
@@ -176,8 +178,18 @@ function click(p){
  p.events.onmouseover();assert(p.events.onmousedown());advance(35);assert(p.events.onmouseup());
  assert(p.events.onactivate());advance(30);checkOpen();advance(30);
 }
+function checkNoScene(){
+ if(!lobby)assert(!elements.some(p=>p.valid && (p.id==='EncoreController'||p.id==='EncoreSceneHost')));
+}
+function activeScene(){
+ const scenes=elements.filter(p=>p.valid && p.id==='EncoreController');
+ assert.equal(scenes.length,1);
+ assert(scenes[0].parent.valid);
+ return scenes[0];
+}
 assert(!hud.FindChildTraverse('EncoreMusic'));
 toggle();checkOpen();
+checkNoScene();
 
 if(process.env.NO_MUSIC_PANEL){
  assert(logs.some(m=>m.includes('test music panel unavailable')));
@@ -187,6 +199,29 @@ if(process.env.NO_MUSIC_PANEL){
  toggle();checkOpen();toggle();checkHidden();
  console.log('Wheel opening and playback survive music panel initialization failure.');
  process.exit(0);
+}
+if(!lobby){
+ // No previous dance to recover, so even Force stop needs no scene.
+ click(hud.FindChildTraverse('EncoreStop'));checkHidden();checkNoScene();
+ toggle();press('MoveForward');click(center(1));press();checkHidden();checkNoScene();
+ assert(!elements.some(p=>p.id==='EncoreController'));
+ toggle();failSceneCreation=true;click(center(1));failSceneCreation=false;
+ checkHidden();checkNoScene();
+ assert(logs.some(m=>m.includes('Scene setup: Error: test scene unavailable')));
+ // Abandon a cold load by reopening the menu or moving. Late events
+ // from that panel must not start a song or interfere with the next load.
+ autoLoad=false;
+ toggle();click(center(0));const abandoned=activeScene();
+ toggle();checkOpen();checkNoScene();
+ click(center(1));const currentLoad=activeScene();
+ abandoned.events.GameScenePanelSceneLoaded();
+ abandoned.events.GameScenePanelSceneUnloaded();
+ advance(150);assert.equal(activeScene(),currentLoad);
+ press('MoveForward');advance(100);press();checkNoScene();
+ currentLoad.events.GameScenePanelSceneLoaded();advance(200);
+ assert.deepEqual(writes,[]);assert.deepEqual(gains,[]);
+ autoLoad=true;commands.length=0;
+ toggle();checkOpen();checkNoScene();
 }
 const slider=hud.FindChildTraverse('EncoreVolume'),percent=hud.FindChildTraverse('EncorePercent');
 assert.equal(slider.type,'Panel');
@@ -238,6 +273,7 @@ for(let i=0;i<8;i++){
  assert.equal(title.text,names[i]);
  toggle();checkHidden();assert.deepEqual(writes,burst);
  press(moves[0]);advance(50);press();assert.deepEqual(writes,burst.concat('stop'));
+ checkNoScene();
  assert.equal(released.at(-1),gains.length);
 }
 // Browse every actual page. Empty wedges must not select a previous pose.
@@ -293,7 +329,9 @@ else {
 for(const [i,move] of moves.entries()){
  for(const wait of [0,350,460,2500,19000,55000,185000]){
   writes.length=0;commands.length=0;
-  toggle();checkOpen();click(center(i));checkHidden();advance(wait);
+  toggle();checkOpen();click(center(i));checkHidden();
+  if(!lobby)advance(50); // A cold selection now loads the game map after the click.
+  advance(wait);
   assert.equal(writes[0],'dance'+i);
   if(wait>=1400)assert.equal(writes.at(-1),'hold');
   if(wait>60000)assert.notEqual(released.at(-1),gains.length);
@@ -310,7 +348,9 @@ for(const [i,move] of moves.entries()){
 writes.length=0;press(...moves);advance(800);press();assert.deepEqual(writes,[]);
 commands.length=0;toggle();click(hud.FindChildTraverse('EncoreCancel'));advance(500);checkHidden();
 assert.deepEqual(commands,['hud_free_cursor 1','hud_free_cursor 0']);
-for(let n=0;n<50;n++) {toggle();checkOpen();toggle();checkHidden()}
+const beforeBrowse=elements.filter(p=>p.id==='EncoreController').length;
+for(let n=0;n<50;n++) {toggle();checkOpen();checkNoScene();toggle();checkHidden();checkNoScene()}
+if(!lobby)assert.equal(elements.filter(p=>p.id==='EncoreController').length,beforeBrowse);
 for(const modal of ['gShopOpen','gScoreboardOpen','gItemDraftOpen']){
  toggle();checkOpen();root.classes.add(modal);advance(100);checkHidden();
  toggle();checkHidden();root.classes.clear();advance(200);assert(!wheel.visible);
@@ -328,6 +368,7 @@ const beforeFailed=gains.length;
 accepted=false;sounds.length=0;click(center(1));advance(1600);checkHidden();
 assert.equal(gains.length,beforeFailed);
 assert.equal(hud.FindChildTraverse('EncoreReady').text,'Animation control unavailable');
+checkNoScene();
 assert.equal(sounds.length,0);assert(logs.some(m=>m.includes('test unavailable')));accepted=true;
 const moveButton=hud.FindChildTraverse('EncoreMove');
 const force=hud.FindChildTraverse('EncoreStop');
@@ -350,11 +391,13 @@ if (!lobby && slots.length>=16) {
    click(next);click(center(0));advance(1800);
    const mode=mobile?'move':'dance';
    assert.equal(observed,mode+'8');
+   const switchingScene=activeScene();
    toggle();writes.length=0;
    const before=gains.length;
    ignoreUntil=now+800;
    click(center(7));advance(1800);
    assert.equal(observed,mode+'15','Groove Jam must switch to Showstopper after dropped commands');
+   assert.equal(activeScene(),switchingScene);
    assert.equal(gains.length,before+1);
    assert.equal(gains.at(-1),'Footlights.D15.V50');
    assert.equal(writes.at(-1),'hold');
@@ -436,16 +479,20 @@ if(!lobby){
    assert.equal(released.at(-1),gains.length);
    advance(470);assert.deepEqual(writes,[]);
    accepted=true;dropStop=false;advance(850);
+   checkNoScene();
    assert(writes.length>0 && writes.every(x=>x==='stop'),'stop must outlast a busy animation controller');
    const end=writes.length;advance(1200);assert.equal(writes.length,end);
  }
  // Replacing a dance during the retry window cancels every remaining stop.
  toggle();click(center(0));advance(550);toggle();click(force);
+ const stoppingScene=activeScene();
  toggle();writes.length=0;click(center(1));advance(1500);
+ assert.equal(activeScene(),stoppingScene);
  assert(writes.includes('dance1'));
  assert.deepEqual(writes.slice(writes.indexOf('dance1')),sequence('dance1'));
  // Report a fully rejected stop after the bounded retry window.
  toggle();writes.length=0;accepted=false;click(force);advance(1400);
+ checkNoScene();
  assert.match(hud.FindChildTraverse('EncoreReady').text,/could not stop/i);
  accepted=true;
  console.log('Delayed and rejected stops, both movement modes and immediate dance replacement passed.');
@@ -458,6 +505,7 @@ for(const mobile of [false,true]){
   writes.length=0;click(center(slot));advance(ms-600);
   toggle();checkOpen();assert.equal(title.text,names[slot]);
   advance(700);assert.equal(title.text,'Pick a dance');
+  checkNoScene();
   assert.equal(released.at(-1),gains.length);
   assert.deepEqual(writes,[...sequence((mobile?'move':'dance')+slot),...(lobby?['stop']:[])]);
   toggle();checkHidden();
@@ -473,10 +521,14 @@ assert.notEqual(released.at(-1),gains.length);
 const controller=hud.FindChildTraverse('EncoreController');
 autoLoad=false;
 controller.events.GameScenePanelSceneUnloaded();
+checkNoScene();
 writes.length=0;toggle();
-const stalled=hud.FindChildTraverse('EncoreController');
-if(!lobby)assert.equal(stalled,controller);
-click(center(5));advance(lobby?5200:1650);checkHidden();
+checkNoScene();
+click(center(5));
+const stalled=lobby?controller:activeScene();
+if(!lobby)assert.notEqual(stalled,controller);
+advance(lobby?5200:1650);checkHidden();
+checkNoScene();
 assert.deepEqual(writes,[]);
 assert.equal(hud.FindChildTraverse('EncoreReady').text,'Scene load unconfirmed');
 toggle();click(center(6));advance(100);checkHidden();
@@ -495,6 +547,7 @@ bindings.key_m();advance(150);checkOpen();bindings.key_m();advance(150);checkHid
 if(!lobby){
  writes.length=0;toggle();click(center(2));
  rebound.events.GameScenePanelSceneUnloaded();
+ checkNoScene();
  advance(1600);assert.deepEqual(writes,['stop']);
  toggle();checkOpen();
  assert.equal(title.text,'Pick a dance');
@@ -551,6 +604,7 @@ if(!lobby){
  blocked();
  first.classes.delete('Dead');advance(550);
  assert.deepEqual(writes,[]);
+ checkNoScene();
  if(namedOnly){
    assert(logs.some(m=>m.includes('Hero-name targeting active')));
    const abrams=addPlayer(top,1,6),infernus=addPlayer(top,2,1);
@@ -575,8 +629,10 @@ if(!lobby){
    click(force);first.badge.heroid=50;writes.length=0;advance(1400);
    assert.deepEqual(writes,[]);first.badge.heroid=63;
    toggle();click(center(6));advance(1600);toggle();click(force);
-   rebound.events.GameScenePanelSceneUnloaded();writes.length=0;
-   rebound.events.GameScenePanelSceneLoaded();advance(1400);assert.deepEqual(writes,[]);
+   const stopping=activeScene();
+   stopping.events.GameScenePanelSceneUnloaded();writes.length=0;
+   stopping.events.GameScenePanelSceneLoaded();advance(1400);assert.deepEqual(writes,[]);
+   checkNoScene();
    abrams.badge.heroid=63;blocked();
    abrams.badge.heroid=6;infernus.badge.heroid=0;blocked();
    infernus.badge.heroid=1;first.badge.heroid=0;blocked();
@@ -618,7 +674,7 @@ if(!lobby){
    me.classes.add('Disconnected');blocked();me.classes.delete('Disconnected');
    for(const id of [0,999,64]){me.badge.heroid=id;blocked()}
    me.badge.heroid=6;other.badge.heroid=0;blocked();other.badge.heroid=64;
-   writes.length=0;toggle();click(center(1));
+   writes.length=0;toggle();click(center(1));advance(50);
    assert.deepEqual(writes,['dance1']);
    me.badge.heroid=50;advance(700);
    assert.deepEqual(writes,['dance1']);assert.equal(released.at(-1),gains.length);
@@ -628,11 +684,14 @@ if(!lobby){
    assert.equal(writes.length,count);assert.equal(released.at(-1),gains.length);
    other.classes.clear();
    me.classes.add('LocalPlayer');
-   rebound.events.GameScenePanelSceneUnloaded();
+   activeScene().events.GameScenePanelSceneUnloaded();
+   autoLoad=false;
    const saved=gains.length;
    toggle();click(center(2));advance(100);
    me.badge.heroid=6;
-   rebound.events.GameScenePanelSceneLoaded();advance(700);
+   activeScene().events.GameScenePanelSceneLoaded();advance(700);
+   autoLoad=true;
+   checkNoScene();
    assert.equal(writes.length,count);assert.equal(gains.length,saved);
    me.classes.clear();
  }else{
