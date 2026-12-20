@@ -1,0 +1,49 @@
+# Deadlock Encore
+
+An emote wheel for Deadlock.
+
+[![Download VPK](https://img.shields.io/badge/download-VPK-brightgreen)](https://github.com/devvenheimer/DeadlockEncore/releases/latest/download/pak89_dir.vpk) [![Latest release](https://img.shields.io/github/v/release/devvenheimer/DeadlockEncore)](https://github.com/devvenheimer/DeadlockEncore/releases) [![Downloads](https://img.shields.io/github/downloads/devvenheimer/DeadlockEncore/total)](https://github.com/devvenheimer/DeadlockEncore/releases)
+
+<img src="assets/encore.gif" width="100%" alt="A player takes down Bebop, opens the Encore wheel and picks a dance in the snow.">
+
+## Installation
+
+1. [Download pak89_dir.vpk](https://github.com/devvenheimer/DeadlockEncore/releases/latest/download/pak89_dir.vpk).
+2. Install it with Deadlock Mod Manager with addon loading enabled, or put it in your mods folder (`Deadlock/game/citadel/addons/`).
+
+**M** opens the wheel by default. First setup can overwrite an existing M bind. Use **Menu key** to choose a spare key.
+
+[Recover a shortcut](docs/HELP.md#recover-a-shortcut) · [Find saved settings](docs/HELP.md#where-are-my-settings) · [Uninstall Encore](docs/HELP.md#how-do-i-remove-it)
+
+Encore uses the [network quality graph](docs/HELP.md#why-does-encore-change-the-network-quality-graph) for keyboard input and leaves it off.
+
+## Available emotes
+
+| Page 1 | Page 2 |
+| --- | --- |
+| [Orange Justice](emotes/orange-justice) | [Groove Jam](emotes/groove-jam) |
+| [Boogie Down](emotes/boogie-down) | [Pop Lock](emotes/pop-lock) |
+| [Take the L](emotes/take-the-l) | [Zany](emotes/zany) |
+| [Infinite Dab](emotes/infinite-dab) | [Reanimated](emotes/reanimated) |
+| [Dance Moves](emotes/dance-moves) | [Boneless](emotes/boneless) |
+| [Wiggle](emotes/wiggle) | [Freestylin'](emotes/freestylin) |
+| [Squat Kick](emotes/squat-kick) | [Tidy](emotes/tidy) |
+| [Breakin'](emotes/breakin) | [Showstopper](emotes/showstopper) |
+
+## Contributing
+
+Have a dance you'd like to see in the mod? [Suggest a dance or feature](https://github.com/devvenheimer/DeadlockEncore/issues/new?template=suggestion.yml). No pull request needed.
+
+Have the files ready? [Follow the submission guide](CONTRIBUTING.md) to add your dance, music and icon, then open a pull request.
+
+## License
+
+Copyright © 2026 devvenheimer. Encore's original code is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). This covers the wheel script, settings page, tools and tests.
+
+Commercial use is allowed. If you distribute a modified version of the covered code, keep it under GPLv3. If you distribute a compiled version, provide recipients with the corresponding source as described in section 6 of the license.
+
+The dances, recordings, icons, rig data, gameplay footage and third-party game assets are outside this license. Their respective owners' terms apply.
+
+---
+
+Unofficial community mod. Deadlock belongs to Valve. Fortnite emotes and associated assets belong to their respective owners.

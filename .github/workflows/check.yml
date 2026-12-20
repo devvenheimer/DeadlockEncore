@@ -1,0 +1,23 @@
+name: Check wheel and emotes
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r tools/requirements.txt
+      - run: python tests/test_dances.py
+      - run: python tools/validate.py
+      - run: node tests/test_native.cjs
+      - run: NO_MUSIC_PANEL=1 node tests/test_native.cjs
