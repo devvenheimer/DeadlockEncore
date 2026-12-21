@@ -19,16 +19,16 @@ Encore uses the [network quality graph](docs/HELP.md#why-does-encore-change-the-
 
 ## Available emotes
 
-| Page 1 | Page 2 |
-| --- | --- |
-| [Orange Justice](emotes/orange-justice) | [Groove Jam](emotes/groove-jam) |
-| [Boogie Down](emotes/boogie-down) | [Pop Lock](emotes/pop-lock) |
-| [Take the L](emotes/take-the-l) | [Zany](emotes/zany) |
-| [Infinite Dab](emotes/infinite-dab) | [Reanimated](emotes/reanimated) |
-| [Dance Moves](emotes/dance-moves) | [Boneless](emotes/boneless) |
-| [Wiggle](emotes/wiggle) | [Freestylin'](emotes/freestylin) |
-| [Squat Kick](emotes/squat-kick) | [Tidy](emotes/tidy) |
-| [Breakin'](emotes/breakin) | [Showstopper](emotes/showstopper) |
+| Page 1 | Page 2 | Page 3 |
+| --- | --- | --- |
+| [Orange Justice](emotes/orange-justice) | [Groove Jam](emotes/groove-jam) | [Popular Vibe](emotes/popular-vibe) |
+| [Boogie Down](emotes/boogie-down) | [Pop Lock](emotes/pop-lock) | [I'm A Mystery](emotes/im-a-mystery) |
+| [Take the L](emotes/take-the-l) | [Zany](emotes/zany) |  |
+| [Infinite Dab](emotes/infinite-dab) | [Reanimated](emotes/reanimated) |  |
+| [Dance Moves](emotes/dance-moves) | [Boneless](emotes/boneless) |  |
+| [Wiggle](emotes/wiggle) | [Freestylin'](emotes/freestylin) |  |
+| [Squat Kick](emotes/squat-kick) | [Tidy](emotes/tidy) |  |
+| [Breakin'](emotes/breakin) | [Showstopper](emotes/showstopper) |  |
 
 ## Reporting issues
 
