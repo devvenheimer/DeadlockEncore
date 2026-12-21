@@ -119,6 +119,11 @@
             } catch (e) { log("Music unavailable: "+e); }
         }
         const CLOSE = -2, MOVE = -3, STOP = -4, BIND = -7;
+        const BIND_RANDOM = -10, BIND_REPLAY = -11;
+        const bindActions = {[BIND]:"menu", [BIND_RANDOM]:"random", [BIND_REPLAY]:"replay"};
+const RANDOM = -8
+const REPLAY = -9
+let lastEmote = -1
         let start = 0, mouseDown = -1, preview = -1;
         let ownsCursor = false, releaseId = 0, finishing = false;
         let controller = null, sceneHost = null, sceneReady = false;
@@ -351,6 +356,20 @@
             }
             apply();
         }
+function wheelHint( index , switching , blocked) {
+ if (blocked) {
+ return "Unavailable" 
+}
+let prefix = "";
+if (switching)
+   prefix = "Switch / " 
+  let duration = playOnceMs[index]
+  if (duration) {
+  let seconds = duration / 1000
+  return prefix + "Once " + seconds.toFixed(1) + "s"
+  }
+ return prefix + "Loops"
+ }
         function showPreview(i) {
             if (i >= 0 && slot(i) >= names.length) i = -1;
             preview = i;
@@ -358,9 +377,11 @@
             if (i >= 0) highlight.style.transform = "rotateZ(" + (i*45) + "deg)";
             title.text = i < 0 ? (playing < 0 ? "Pick a dance" : names[playing]) : names[slot(i)];
             title.style.fontSize = title.text.length > 17 ? "16px" : title.text.length > 14 ? "18px" : "24px";
-            caption.text = i < 0 ? (playing < 0 ? "Click a pose   /   "+menuKey+" exit" : "Pick another to switch")
-                : unavailable(slot(i)) ? "Unavailable on this hero"
-                : (playing < 0 ? "Click to dance" : "Click to switch");
+            if (i < 0) {
+                caption.text = playing < 0 ? "Click a pose   /   "+menuKey+" exit" : "Pick another to switch";
+            } else {
+caption.text = wheelHint (slot(i), playing >= 0 , unavailable(slot(i)) )
+            }
         }
         function show() {
             releaseId++;
@@ -399,8 +420,34 @@
             const chat = hud.FindChildTraverse("ChatInput");
             return valid(chat) && typeof chat.BHasKeyFocus === "function" && chat.BHasKeyFocus();
         }
-        function choose(i) {
-            if (!wheel.visible || modal()) return;
+
+function replayEmote ()  {
+if (lastEmote === -1) {
+return
+}
+choose(lastEmote)
+}
+//random emote button bad code prob, redo later
+
+        function randomEmote () {
+    let choice = Math.floor (Math.random() * names.length )
+
+  let attempts = 0
+
+ while (choice === playing || unavailable(choice)) {
+attempts++
+if (attempts > 50){
+
+
+    return -1
+}
+    choice = Math.floor (Math.random() * names.length )
+
+ }
+    return choice
+}
+        function choose(i, shortcut = false) {
+            if (!wheel.visible && !shortcut || modal()) return;
             if (unavailable(i)) { showPreview(i%8); return; }
             hide();
             const target=lobby ? null : directTarget(true);
@@ -440,6 +487,21 @@
             }
             requestDance(i,target);
         }
+        function playShortcut(action) {
+    if (modal()) return;
+
+    if (action === "random") {
+        let choice = randomEmote();
+
+        if (choice >= 0) {
+            choose(choice, true);
+        }
+    }
+    else if (action === "replay" && lastEmote >= 0){
+        choose(lastEmote, true)
+
+    }
+}
         function requestDance(i,target) {
             const switching = !lobby && (playing>=0 || pendingSwitch) && selectedTarget && selectedTarget.key===target.key;
             const direct = switching && playing!==i;
@@ -503,6 +565,7 @@
                         pendingSwitch=false;
                         start=Date.now();
                         playing=i;
+lastEmote = i
                         if (direct) {
                             // Match the graph's 65 ms entry blend. A newer
                             // selection, stop, or volume change owns its own audio.
@@ -578,11 +641,20 @@
                 $.Schedule(.045,()=>{
                     if (releaseId !== id || !current() || !wheel.visible) return;
                     finishing = false;
-                    if (picking && i!==BIND) closePicker();
+                    if (picking && bindActions[i]!==editingBind) closePicker();
                     if (modal() || i === CLOSE) hide();
                     else if (i === PREV || i === NEXT) changePage(i === NEXT ? 1 : -1);
                     else if (i === STOP) { hide(); stop(true); }
-                    else if (i === BIND) editKey();
+else if (i === REPLAY) {
+    replayEmote()
+    }
+else if (i === RANDOM) {
+let choice = randomEmote()
+if (choice >= 0) {
+    choose(choice)
+}
+}
+                    else if (bindActions[i]) editKey(bindActions[i]);
                     else if (i === MOVE) {
                         moveEdited=true;
                         saveSoon();
@@ -676,23 +748,62 @@
             return "key_"+(names[key] || key.toLowerCase());
         }
         let menuKey = "M", picking = false, candidate = "", picker = null;
+        let randomKey = ""
+        let replayKey = ""
+        let editingBind = "menu"
         let prefsReady = false, offline = false, prefsPanel = null, pending = null;
         let revision = 0, volumeEdited = false, moveEdited = false, refreshVolume = null;
         const registered = {};
+        let ignoreShortcutUntil = 0;
+        function handleEmoteKey(key) {
+            if (key === randomKey){
+                playShortcut("random")
+            }
+            else if (key === replayKey){
+                playShortcut ("replay")
+            }
+        }
+        function listenForEmoteKeys() {
+            if (randomKey) {
+                listenForKey(randomKey)
+            }
+            if (replayKey){
+                listenForKey(replayKey)
+            }
+        }
+        function shortcutLabel(key) {
+            if (key === ""){
+                return ("Unbound")
+            }
+            return key
+        }
+        function clearShortcut(action) {
+            if (action === "random") {
+                randomKey = ""
+            }
+            if (action === "replay")
+                replayKey = ""
+        }
         const settingsURL = "https://devvenheimer.github.io/DeadlockEncore/settings.html";
         function listenForKey(key) {
-            if (registered[key]) return;
+            if (!key || registered[key]) return;
             try {
                 $.RegisterKeyBind("", keyCode(key), ()=>{
-                    if (current() && menuKey===key) toggle();
+                    if (!current() || picking || finishing) return;
+                    if (menuKey===key) toggle();
+                    else if (Date.now() >= ignoreShortcutUntil) handleEmoteKey(key);
                 });
                 registered[key] = true;
             } catch (_) {}
         }
         function reservedKey(key) {
+           
             return key==="W" || key==="A" || key==="S" || key==="D";
         }
-        function prefs() { return {key:menuKey,volume:musicLevel,move:allowMove}; }
+         function keyTaken(key) {
+    return key === menuKey || key === randomKey || key === replayKey;
+}
+        function prefs() { return {key:menuKey,volume:musicLevel,move:allowMove,random:randomKey,replay:replayKey}; }
         function validPrefs(p) {
             return p && menuKeys.indexOf(p.key)>=0 && typeof p.move==="boolean"
                 && typeof p.volume==="number" && p.volume>=0 && p.volume<=100 && p.volume%5===0;
@@ -703,7 +814,7 @@
             prefsPanel=null;
             offline = true;
             closePicker();
-            paintBind(false);
+            paintButtons();
             log("Settings unavailable. Use Menu key to retry.");
             const attempt=revision;
             if (!prefsReady) $.Schedule(20,()=>{
@@ -721,13 +832,22 @@
             if (saved && (!p || p.key!==saved.key || p.volume!==saved.volume || p.move!==saved.move)) {
                 storageError(); return;
             }
+            // Older hosted helpers only echo the three original preferences.
+            if (saved && ((p.random || "")!==saved.random || (p.replay || "")!==saved.replay)) {
+                status("Emote shortcuts are for this session only",true);
+            }
             pending=null;
             offline=false;
             if (!saved) {
                 prefsReady=true;
                 if (p) {
                     menuKey=reservedKey(p.key) ? "M" : p.key;
+                    replayKey = reservedKey(p.replay) ? "" : p.replay || "";
+                    randomKey = reservedKey(p.random) ? "" : p.random || "";
+                    if (menuKeys.indexOf(randomKey)<0 || randomKey===menuKey || randomKey==="BACKSPACE") randomKey="";
+                    if (menuKeys.indexOf(replayKey)<0 || replayKey===menuKey || replayKey===randomKey || replayKey==="BACKSPACE") replayKey="";
                     listenForKey(menuKey);
+                    listenForEmoteKeys();
                     if (!moveEdited && playing<0) allowMove=p.move;
                     if (!volumeEdited && musicLevel!==p.volume) {
                         musicLevel=p.volume;
@@ -770,7 +890,7 @@
                 prefsPanel.SetURL(settingsURL+"#"+encodeURIComponent(JSON.stringify(request)));
                 $.Schedule(12,()=>{ if (current() && pending===request) storageError(); });
             } catch (_) { storageError(); }
-            paintBind(false);
+            paintButtons();
         }
         let saveId=0;
         function saveSoon() {
@@ -782,6 +902,7 @@
         function closePicker() {
             if (!picking) return;
             picking=false;
+            ignoreShortcutUntil=Date.now()+150;
             candidate="";
             if (valid(picker)) {
                 try { picker.SetAcceptsFocus(false); } catch (_) {}
@@ -791,24 +912,32 @@
             if (wheel.visible && current() && !modal()) {
                 try { capture.SetFocus(); } catch (_) {}
             }
-            paintBind(false);
+            paintButtons();
         }
         function applyKey(key) {
-            if (!picking || !wheel.visible || modal() || !current() || offline || !prefsReady ||
-                key===menuKey || reservedKey(key) || menuKeys.indexOf(key)<0) { closePicker(); return; }
-            const old=menuKey;
-            command("bind "+key+' "cl_hud_telemetry_net_quality_graph_show 2"');
-            command("unbind "+old);
-            menuKey=key;
+            if (!picking || !wheel.visible || modal() || !current() || offline || !prefsReady) { closePicker(); return; }
+            if (key==="BACKSPACE" && editingBind!=="menu") clearShortcut(editingBind);
+            else if (keyTaken(key) || reservedKey(key) || menuKeys.indexOf(key)<0) { closePicker(); return; }
+            else if (editingBind === "random"){
+                randomKey = key }
+            else if (editingBind === "replay"){
+                replayKey = key }
+            else {
+                const old=menuKey;
+                command("bind "+key+' "cl_hud_telemetry_net_quality_graph_show 2"');
+                command("unbind "+old);
+                menuKey=key;
+                listenForKey(menuKey);
+            }
+            listenForEmoteKeys();
             lastToggle=Date.now();
-            listenForKey(menuKey);
             closePicker();
             ++saveId;
             requestPrefs(true);
             showPreview(-1);
-            log("Wheel key changed to "+menuKey);
+            log(editingBind+" key changed to "+(editingBind==="menu" ? key : shortcutLabel(prefs()[editingBind])));
         }
-        function editKey() {
+        function editKey(action = "menu") {
             if (picking) {
                 if (candidate) applyKey(candidate);
                 else closePicker();
@@ -816,34 +945,43 @@
             }
             if (offline) { requestPrefs(prefsReady); return; }
             if (!prefsReady) return;
+            editingBind = action
             // Bind only to this short-lived, focused panel. Never register the
             // full keyboard on the game window or consume input after closing.
-            const panel=box(make("Panel",actions,"EncoreListen"),196,54,768,lobby ? 400 : 298);
+            const panel=box(make("Panel",actions,"EncoreListen"),196,54,0,278);
             picker=panel;
             picking=true;
             panel.style.backgroundColor="#101c34f5";
             panel.style.borderRadius="7px";
             const note=label(panel,"EncoreNote","Use a free key",0,6,196,22,15,"#ffda9d");
-            label(panel,"","Esc to cancel",0,27,196,22,14,"#d4e4f6");
+            label(panel,"",action==="menu" ? "Esc to cancel" : "Backspace clears / Esc exits",0,27,196,22,13,"#d4e4f6");
             function heard(key) {
                 if (picker!==panel || !picking || !current() || !wheel.visible || modal()) return;
-                if (!key || key===menuKey) {
+                if (!key || (key===menuKey && action==="menu")) {
                     lastToggle=Date.now();
                     closePicker();
                     return;
                 }
+                if (key==="BACKSPACE" && action!=="menu") { applyKey(key); return; }
                 if (reservedKey(key)) {
                     candidate="";
                     note.text="WASD is for movement";
-                    paintBind(false);
+                    paintButtons();
                     return;
                 }
+
+               if (keyTaken(key)){
+               candidate=""
+               note.text="Key is already assigned"
+               paintButtons();
+               return
+            }
                 // Panorama cannot inspect custom console binds. Confirm common
                 // gameplay keys with a click, so auto-repeat cannot accept.
                 if (quickKeys.indexOf(key)<0) {
                     candidate=key;
-                    note.text="May replace a bind";
-                    paintBind(false);
+                    note.text=action==="menu" ? "May replace a bind" : "May conflict with game";
+                    paintButtons();
                 } else applyKey(key);
             }
             try {
@@ -858,27 +996,35 @@
                 status("Key capture unavailable",true);
                 return;
             }
-            paintBind(false);
+            paintButtons();
             $.Schedule(10,()=>{ if (current() && picker===panel) closePicker(); });
         }
-        function keyLabel() {
+        function keyLabel(action) {
             if (offline) return "Save offline / Retry";
             if (!prefsReady) return "Loading settings...";
-            if (candidate) return "Use "+candidate+"?";
-            return picking ? "Press a key..." : "Menu key    "+menuKey;
+            if (picking && editingBind===action) return candidate ? "Use "+candidate+"?" : "Press a key...";
+            if (action==="random") return "Random key   "+shortcutLabel(randomKey);
+            if (action==="replay") return "Replay key   "+shortcutLabel(replayKey);
+            return "Menu key    "+menuKey;
         }
         function button(id,action,y) {
-            const p = box(make("Panel",actions,id),196,46,768,38+y);
+            if (lobby && action === RANDOM) y = 370;
+            if (lobby && action === REPLAY) y = 430;
+            const left = action===BIND_RANDOM || action===BIND_REPLAY;
+            const p = box(make("Panel",actions,id),196,46,left ? 0 : 768,38+y);
             p.hittest = true;
             p.style.borderRadius = "7px";
             const text = label(p,id+"Text","",0,11,196,26,17,"#ffffff");
             function paint(hover) {
-                const on = (action === MOVE && allowMove) || (action === BIND && picking);
+                const on = (action === MOVE && allowMove) || (picking && bindActions[action]===editingBind);
                 const accent = action === STOP ? "#ff969e" : "#75cfff";
                 p.style.border = "2px solid " + (hover ? "#ffffff" : accent);
                 p.style.backgroundColor = action === STOP ? (hover ? "#9d3347" : "#331d30f5")
                     : on ? (hover ? "#168ddc" : "#0969ad") : (hover ? "#1d4978" : "#101c34f5");
-                text.text = action === BIND ? keyLabel() : action === STOP ? "Force stop" : (on ? "Move & dance   ON" : "Move & dance   OFF");
+                text.text = action === RANDOM ? "Random Dance" :
+                    action === REPLAY ? "Replay Last" :
+                    bindActions[action] ? keyLabel(bindActions[action]) : action === STOP ? "Force stop" :
+                    (on ? "Move & dance   ON" : "Move & dance   OFF");
             }
             p.SetPanelEvent("onmouseover",()=>paint(true));
             p.SetPanelEvent("onmouseout",()=>paint(false));
@@ -888,7 +1034,15 @@
         const paintMove = button("EncoreMove",MOVE,0);
         const paintStop = button("EncoreStop",STOP,60);
         const paintBind = button("EncoreBind",BIND,120);
-        function paintButtons() { paintMove(false); paintStop(false); paintBind(false); }
+        const paintRandomKey = button("EncoreRandomKey",BIND_RANDOM,120);
+        const paintReplayKey = button("EncoreReplayKey",BIND_REPLAY,180);
+//random button creation i made 
+        const paintRandom = button("EncoreRandom",RANDOM,264)
+const paintReplay = button("EncoreReplay",REPLAY,324)
+        function paintButtons() {
+            paintMove(false); paintStop(false); paintBind(false); paintRandom(false); paintReplay(false);
+            paintRandomKey(false); paintReplayKey(false);
+        }
         paintButtons();
         changePage(0);
         sceneControls(actions);

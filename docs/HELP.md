@@ -6,6 +6,12 @@ Press **M**. To change it, click **Menu key** above Music and press a spare key.
 
 First setup assigns M. Encore can't check every custom binding, so even a key that needs no confirmation can replace an existing shortcut.
 
+### Random Dance and Replay Last shortcuts
+
+Both start unbound. Open the wheel and click **Random key** or **Replay key** on the left. Press a spare key, then click the same button again if asked to confirm. **Esc** cancels. **Backspace** clears the selected shortcut.
+
+Random Dance skips the current dance. Replay Last needs a dance to have played in this session. These shortcuts listen for keys through the HUD, so Deadlock may handle a key first. They leave the game's console bindings alone.
+
 ### Recover a shortcut
 
 **If the wheel still opens**, use **Menu key** to move Encore to a spare key first. Then restore the original action in Deadlock's keybind settings. Changing the wheel key unbinds the previous one, so the order matters. Encore doesn't keep a backup of overwritten shortcuts.
@@ -35,7 +41,7 @@ Encore saves settings on your PC. On Windows, check these two locations.
 | What | Where |
 | --- | --- |
 | Actual wheel shortcut | `<Steam>\userdata\<account ID>\1422450\local\cfg\user_keys_0_slot0.vcfg` for the first slot. A synced copy can also appear in `1422450\remote\user_keys.vcfg`. |
-| Menu key label, music volume and Move & dance | Steam's browser storage under `%LOCALAPPDATA%\Steam\htmlcache\Default\Local Storage\leveldb` |
+| Menu key label, emote shortcuts, music volume and Move & dance | Steam's browser storage under `%LOCALAPPDATA%\Steam\htmlcache\Default\Local Storage\leveldb` |
 
 If you forget the shortcut, open the keybind file in a text editor and search for `cl_hud_telemetry_net_quality_graph_show 2`. The key on that line opens the wheel. Use the game to change it.
 

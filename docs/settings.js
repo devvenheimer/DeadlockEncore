@@ -1,13 +1,22 @@
 "use strict";
-// The fragment stays in the browser. Only return the three validated preferences.
+// The fragment stays in the browser. Older profiles have no emote shortcuts.
 (function () {
     const name = "deadlock.encore";
+    function validKey(key) {
+        return typeof key === "string" && /^(?:[A-Z0-9]|F[1-9]|F1[0-2]|INS|DEL|HOME|END|PGUP|PGDN|UPARROW|DOWNARROW|LEFTARROW|RIGHTARROW|SPACE|TAB|ENTER|BACKSPACE|CAPSLOCK|SCROLLLOCK|NUMLOCK)$/.test(key);
+    }
     function valid(p) {
-        return p && typeof p.key === "string" && /^(?:[A-Z0-9]|F[1-9]|F1[0-2]|INS|DEL|HOME|END|PGUP|PGDN|UPARROW|DOWNARROW|LEFTARROW|RIGHTARROW|SPACE|TAB|ENTER|BACKSPACE|CAPSLOCK|SCROLLLOCK|NUMLOCK)$/.test(p.key)
+        return p && validKey(p.key)
             && Number.isInteger(p.volume) && p.volume >= 0 && p.volume <= 100 && p.volume % 5 === 0
             && typeof p.move === "boolean";
     }
-    function clean(p) { return {key:p.key, volume:p.volume, move:p.move}; }
+    function clean(p) {
+        function optional(key) {
+            return validKey(key) && key!==p.key && !["W","A","S","D","BACKSPACE"].includes(key) ? key : "";
+        }
+        const random=optional(p.random);
+        return {key:p.key, volume:p.volume, move:p.move, random, replay:p.replay===random ? "" : optional(p.replay)};
+    }
     function sync() {
         if (!location.hash || location.hash.length > 512) return;
         let n;

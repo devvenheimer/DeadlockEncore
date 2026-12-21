@@ -10,7 +10,7 @@ let expectedTarget=lobby?'hero':namedOnly?'hero_drifter':'!player';
 const calls=[];
 let focus=null; let now=0; const queue=[],commands=[];let graphResets=0;
 const settingsScript=fs.readFileSync(__dirname+'/../docs/settings.js','utf8');
-let stored=null, dropPage=false;
+let stored=null, dropPage=false, legacyPage=false;
 function browser(p) {
  const location={},document={},window={addEventListener:(name,cb)=>window[name]=cb};
  const localStorage={
@@ -23,7 +23,16 @@ function browser(p) {
    location.hash=new URL(url).hash;
    if(window.hashchange)window.hashchange();
    else vm.runInNewContext(settingsScript,{location,document,window,localStorage});
-   const title=document.title;
+   let title=document.title;
+   if(legacyPage) {
+     const response=JSON.parse(title.slice(4));
+     if(response.prefs) {
+       delete response.prefs.random;
+       delete response.prefs.replay;
+       stored=JSON.stringify(response.prefs);
+       title='FL1:'+JSON.stringify(response);
+     }
+   }
    $.Schedule(.005,()=>p.events.HTMLTitle(p,title));
  };
 }
@@ -139,9 +148,12 @@ function advance(ms){
 advance(90);assert.deepEqual(writes,[]);
 assert.deepEqual(commands.splice(0),['bind M "cl_hud_telemetry_net_quality_graph_show 2"']);
 assert.equal(graphResets,1);
-assert.deepEqual(JSON.parse(stored),{key:'M',volume:50,move:false});
+assert.deepEqual(JSON.parse(stored),{key:'M',volume:50,move:false,random:'',replay:''});
+assert.deepEqual(Object.keys(bindings),['key_m']);
 const wheel=hud.FindChildTraverse("EncoreWheel"), root=hud.FindChildTraverse("EncoreNative"), title=hud.FindChildTraverse("EncoreName");
 const capture=hud.FindChildTraverse("EncoreInput");
+const wheelCaption=hud.FindChildTraverse('EncoreHint');
+const timingHints={4:'Once 8.2s',7:'Once 8.6s'};
 const images=elements.filter(e=>e.type==="Image");
 assert.equal(wheel.visible,false);
 assert.equal(images.length,3);
@@ -198,6 +210,12 @@ assert(!hud.FindChildTraverse('EncoreMusic'));
 toggle();checkOpen();
 checkNoScene();
 
+const replayButton=hud.FindChildTraverse('EncoreReplay');
+assert.equal(replayButton.style.position, lobby ? '768px 468px 0px' : '768px 362px 0px');
+assert.equal(hud.FindChildTraverse('EncoreReplayText').text,'Replay Last');
+click(replayButton);checkOpen();checkNoScene();
+assert.deepEqual(writes,[]);assert.deepEqual(gains,[]);
+
 if(process.env.NO_MUSIC_PANEL){
  assert(logs.some(m=>m.includes('test music panel unavailable')));
  click(center(0));checkHidden();advance(1600);
@@ -253,8 +271,10 @@ for(let i=0;i<8;i++){
  for(const off of [-.38,0,.38])for(const r of [132,198,251]){
   const p=center(i,r,off);assert(p,'missing target '+i+' '+r);
   p.events.onmouseover();assert.equal(title.text,names[i]);
+  assert.equal(wheelCaption.text,timingHints[i] || 'Loops');
   assert.equal(images[1].style.transform,'rotateZ('+45*i+'deg)');
   p.events.onmouseout();assert(!images[1].visible);
+  assert.match(wheelCaption.text,/Click a pose/);
  }
  assert.deepEqual(commands,['hud_free_cursor 1']);
  sounds.length=0;
@@ -266,6 +286,12 @@ for(let i=0;i<8;i++){
  assert.deepEqual(entitySounds,[]);assert.deepEqual(sounds,[]);traces.push(writes[0]);
  assert.equal(gains.at(-1),'Footlights.D'+i+'.V50');
  toggle();checkOpen();assert.deepEqual(writes,burst);
+ assert.equal(wheelCaption.text,'Pick another to switch');
+ const hover=center(i);
+ hover.events.onmouseover();
+ assert.equal(wheelCaption.text,'Switch / '+(timingHints[i] || 'Loops'));
+ hover.events.onmouseout();
+ assert.equal(wheelCaption.text,'Pick another to switch');
  if (i===0) {
    gain(0).events.onactivate();assert.equal(released.at(-1),gains.length);
    gain(20).events.onactivate();advance(165);assert.equal(gains.at(-1),'Footlights.D0.V100');
@@ -288,6 +314,47 @@ for(let i=0;i<8;i++){
 const slots=JSON.parse(code.match(/const names = (?:\/\*SLOTS\*\/)?(\[.*?\]);/)[1]);
 assert.deepEqual(slots.slice(0,8),names);
 const soundIds=JSON.parse(code.match(/const recorded = (?:\/\*TRACKS\*\/)?(null|\[.*?\]);/)[1]);
+// Click the actual button with deterministic draws across both wheel pages.
+const randomButton=hud.FindChildTraverse('EncoreRandom');
+assert.equal(randomButton.style.position, lobby ? '768px 408px 0px' : '768px 302px 0px');
+assert.equal(hud.FindChildTraverse('EncoreRandomText').text,'Random Dance');
+if (!lobby && !multiplayer && slots.length>8) {
+ const rng=vm.runInContext('Math',context);
+ const originalRandom=rng.random;
+ let draws=[8,8,4];
+ rng.random=()=>{assert(draws.length);return (draws.shift()+0.5)/slots.length;};
+ try {
+  toggle();click(randomButton);checkHidden();advance(1800);
+  assert.equal(observed,'dance8');
+  toggle();click(hud.FindChildTraverse('EncoreStop'));advance(1800);
+  toggle();click(replayButton);checkHidden();advance(1800);
+  assert.equal(observed,'dance8');
+  assert.equal(draws.length,2);
+  toggle();click(randomButton);checkHidden();advance(1800);
+  assert.equal(observed,'dance4');
+  assert.equal(draws.length,0);
+  draws=Array(51).fill(4);
+  const count=gains.length;
+  toggle();click(randomButton);checkOpen();
+  assert.equal(draws.length,0);
+  assert.equal(gains.length,count);
+  assert.equal(observed,'dance4');
+  click(hud.FindChildTraverse('EncoreStop'));advance(1800);checkHidden();
+ } finally {
+  rng.random=originalRandom;
+ }
+ const songsBeforeReplay=gains.length;
+ toggle();click(replayButton);checkHidden();advance(1800);
+ assert.equal(observed,'dance4');
+ assert.equal(gains.length,songsBeforeReplay+1);
+ advance(7500);
+ toggle();click(replayButton);checkHidden();advance(1800);
+ assert.equal(observed,'dance4');
+ assert.equal(gains.length,songsBeforeReplay+2);
+ toggle();click(hud.FindChildTraverse('EncoreStop'));advance(1800);
+ console.log('Random Dance selection, repeat rejection and retry limit passed.');
+ console.log('Replay Last passed with no history, after stop, across pages and after completion.');
+}
 const pages=Math.ceil(slots.length/8);
 const indicator=hud.FindChildTraverse('EncorePage');
 const prev=hud.FindChildTraverse('EncorePrev'),next=hud.FindChildTraverse('EncoreNext');
@@ -347,6 +414,7 @@ else {
     continue;
    }
    const p=center(i);p.events.onmouseover();assert.equal(title.text,slots[j]);
+   if(j===12) assert.equal(wheelCaption.text,'Switch / Loops');
    assert.equal(images[1].style.transform,'rotateZ('+45*i+'deg)');
    const musicCount=gains.length;
    click(p);checkHidden();advance(1600);
@@ -788,7 +856,7 @@ checkOpen();
 bindings.key_m();advance(150);assert(wheel.visible);
 if(!moveText.text.endsWith('ON'))click(moveButton);
 gain(13).events.onactivate();advance(600);
-assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:65});
+assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:65,random:'',replay:''});
 bindings.key_k();advance(150);checkHidden();
 bindings.key_k();advance(150);assert(wheel.visible);
 host.valid=false;advance(21000);assert(!root.valid&&!queue.length);
@@ -810,12 +878,12 @@ assert.match(keyLabel(),/Retry/);
 assert(hud.FindChildTraverse('EncoreWheel').visible);
 hud.FindChildTraverse('EncoreGain0').events.onactivate();
 dropPage=false;advance(900);
-assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:0});
+assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:0,random:'',replay:''});
 assert.match(keyLabel(),/Menu key +K$/);
 host.valid=false;advance(13000);
 stored=JSON.stringify({key:'D',move:true,volume:75});
 restart();advance(600);
-assert.deepEqual(JSON.parse(stored),{key:'M',move:true,volume:75});
+assert.deepEqual(JSON.parse(stored),{key:'M',move:true,volume:75,random:'',replay:''});
 assert.deepEqual(commands,[]);
 toggle();assert.match(keyLabel(),/Menu key +M$/);
 assert.equal(hud.FindChildTraverse('EncorePercent').text,'75%');
@@ -838,6 +906,71 @@ assert(!hud.FindChildTraverse('EncoreListen'));
 assert.equal(JSON.parse(stored).key,'PGUP');
 host.valid=false;advance(13000);
 console.log('Wheel key, confirmation, cancel, storage, reload, offline retry and invalid settings passed.');
+
+if (!lobby && !multiplayer) {
+ // Upgrade an old profile without changing the existing menu key or other settings.
+ for(const row of top.Children()) row.DeleteAsync();
+ addPlayer(top,0,64).classes.add('LocalPlayer');
+ expectedTarget=namedOnly?'hero_drifter':'!player';
+ stored=JSON.stringify({key:'K',move:false,volume:50});
+ restart();
+ const find=id=>hud.FindChildTraverse('Encore'+id);
+ const activate=id=>{find(id).events.onactivate();advance(80);};
+ const assign=(id,key)=>{activate(id);pressKey('key_'+key);advance(200);};
+ toggle();
+ for(const id of ['RandomKey','ReplayKey']) assert.match(find(id+'Text').text,/Unbound$/);
+ assign('RandomKey','h');
+ assert.match(find('RandomKeyText').text,/ H$/);
+ activate('ReplayKey');
+ for (const key of ['h','k','w']) {
+   pressKey('key_'+key);
+   assert.match(find('Note').text,/assigned|movement/);
+ }
+ bindings.key_h();advance(200);assert(find('Listen'));
+ pressKey('key_escape');
+ assign('ReplayKey','i');
+ assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'H',replay:'I'});
+ assert(!commands.some(c=>/^(un)?bind /.test(c)));
+ const staleRandom=bindings.key_h;
+ toggle();host.valid=false;advance(21000);restart();
+ assert.notEqual(staleRandom,bindings.key_h);
+ writes.length=0;
+ staleRandom();bindings.key_i();advance(200);
+ chat.BHasKeyFocus=()=>true;bindings.key_h();advance(200);chat.BHasKeyFocus=()=>false;
+ find('Native').classes.add('gScoreboardOpen');bindings.key_h();advance(200);
+ find('Native').classes.delete('gScoreboardOpen');assert.deepEqual(writes,[]);
+ const rng=vm.runInContext('Math',context), originalRandom=rng.random;
+ rng.random=()=>0;
+ try { bindings.key_h();advance(1700); } finally { rng.random=originalRandom; }
+ assert.deepEqual(writes,sequence('dance0'));
+ assert(!find('Wheel').visible);assert.deepEqual(commands,[]);
+ toggle();activate('Stop');advance(1500);writes.length=0;
+ bindings.key_i();advance(1700);
+ assert.deepEqual(writes,sequence('dance0'));assert(!find('Wheel').visible);
+ toggle();activate('Stop');advance(1500);toggle();
+ assign('RandomKey','l');
+ assign('ReplayKey','backspace');
+ assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'L',replay:''});
+ assert.match(find('ReplayKeyText').text,/Unbound$/);
+ assign('RandomKey','backspace');
+ toggle();writes.length=0;
+ bindings.key_h();bindings.key_i();bindings.key_l();advance(1800);
+ assert.deepEqual(writes,[]);
+ assert(!commands.some(c=>/^(un)?bind /.test(c)));
+ host.valid=false;advance(21000);
+ stored=JSON.stringify({key:'K',move:false,volume:50,random:'W',replay:'K'});
+ restart();toggle();
+ for(const id of ['RandomKey','ReplayKey']) assert.match(find(id+'Text').text,/Unbound$/);
+ legacyPage=true;
+ assign('RandomKey','h');
+ assert.match(find('Ready').text,/session only/);
+ assert.match(find('RandomKeyText').text,/ H$/);
+ assert.equal(find('ReplayKeyText').text.includes('Unbound'),true);
+ assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50});
+ legacyPage=false;
+ toggle();host.valid=false;advance(21000);
+ console.log('Optional shortcuts passed assignment, conflicts, reload, gameplay, replay, clearing and stale key checks.');
+}
 
 for(const [actual,expected] of calls)assert.equal(actual,expected);
 assert.deepEqual(released,gains.map((_,i)=>i+1));
