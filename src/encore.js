@@ -2,8 +2,8 @@
 // The wheel owns the mouse only while its input surface is visible.
 (function createEncoreWheel() {
     const host = $.GetContextPanel();
-    const names = ["Orange Justice", "Boogie Down", "Take the L", "Infinite Dab", "Dance Moves", "Wiggle", "Squat Kick", "Breakin'", "Groove Jam", "Pop Lock", "Zany", "Reanimated", "Boneless", "Freestylin'", "Tidy", "Showstopper", "Popular Vibe", "I'm A Mystery"];
-    const recorded = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+    const names = ["Orange Justice", "Boogie Down", "Take the L", "Infinite Dab", "Dance Moves", "Wiggle", "Squat Kick", "Breakin'", "Groove Jam", "Pop Lock", "Zany", "Reanimated", "Boneless", "Freestylin'", "Tidy", "Showstopper", "Popular Vibe", "I'm A Mystery", "Billy Bounce", "Lunar Party", "Get Griddy", "Scenario", "Rollie", "Out West"];
+    const recorded = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
     const playOnceMs = {"4": 8167, "7": 8567};
     const limitedRigs = /*LIMITS*/{};
     function valid(p) { try { return !!p && p.IsValid(); } catch (_) { return false; } }
