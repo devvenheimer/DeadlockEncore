@@ -1,21 +1,22 @@
-# Deadlock Encore
+# Deadlock Encore · Multiplayer
 
-An emote wheel for Deadlock.
+Dance with other Encore players in the Hideout and in matches.
 
-[![Download VPK](https://img.shields.io/badge/download-VPK-brightgreen)](https://github.com/devvenheimer/DeadlockEncore/releases/latest/download/pak89_dir.vpk) [![Latest release](https://img.shields.io/github/v/release/devvenheimer/DeadlockEncore)](https://github.com/devvenheimer/DeadlockEncore/releases) [![Downloads](https://img.shields.io/github/downloads/devvenheimer/DeadlockEncore/total)](https://github.com/devvenheimer/DeadlockEncore/releases)
+> [!IMPORTANT]
+> **Multiplayer requires DirectX 11 (DX11).** With Vulkan, you may see a green hero and a red dancing copy at the same time. Switch Deadlock to DirectX 11, remove `-vulkan` from your Steam launch options if present, and restart the game.
+
+[![Download multiplayer VPK](https://img.shields.io/badge/download-multiplayer_VPK-brightgreen)](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.0.0-multiplayer/pak89_dir.vpk) [![Multiplayer release V2.0.0](https://img.shields.io/badge/multiplayer_release-V2.0.0-blue)](https://github.com/devvenheimer/DeadlockEncore/releases/tag/V2.0.0-multiplayer)
 
 <img src="assets/encore.gif" width="100%" alt="A player takes down Bebop, opens the Encore wheel and picks a dance in the snow.">
 
 ## Installation
 
-1. [Download pak89_dir.vpk](https://github.com/devvenheimer/DeadlockEncore/releases/latest/download/pak89_dir.vpk).
-2. Install it with Deadlock Mod Manager with addon loading enabled, or put it in your mods folder (`Deadlock/game/citadel/addons/`).
+1. [Download the multiplayer VPK](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.0.0-multiplayer/pak89_dir.vpk).
+2. Remove the single-player VPK if installed. Install the multiplayer VPK with Deadlock Mod Manager with addon loading enabled, or put it in `Deadlock/game/citadel/addons/`.
 
-**M** opens the wheel by default. First setup can overwrite an existing M bind. Use **Menu key** to choose a spare key.
+**M** opens the wheel. Look for a green **E** on the top bar to see who else has Encore. Use **Additional Settings** to choose who sees and hears your emotes.
 
-[Recover a shortcut](docs/HELP.md#recover-a-shortcut) · [Find saved settings](docs/HELP.md#where-are-my-settings) · [Uninstall Encore](docs/HELP.md#how-do-i-remove-it)
-
-Encore uses the [network quality graph](docs/HELP.md#why-does-encore-change-the-network-quality-graph) for keyboard input and leaves it off.
+[Multiplayer & privacy](docs/MULTIPLAYER.md) · [Help](docs/HELP.md) · [Single-player](https://github.com/devvenheimer/DeadlockEncore/tree/main)
 
 ## Available emotes
 
