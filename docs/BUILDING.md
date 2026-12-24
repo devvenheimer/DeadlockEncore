@@ -1,6 +1,6 @@
 # Development
 
-[Download the VPK](https://github.com/devvenheimer/DeadlockEncore/releases/latest/download/pak89_dir.vpk) to play. To contribute a dance, see [Contributing](../CONTRIBUTING.md).
+[Download the VPK](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.0.0/pak89_dir.vpk) to play. To contribute a dance, see [Contributing](../CONTRIBUTING.md).
 
 | Path | Purpose |
 | --- | --- |
@@ -21,7 +21,7 @@ python tests/test_dances.py
 node tests/test_native.cjs
 ```
 
-The validator checks each dance, recording and icon. The HUD tests simulate the game, including first setup, changing keys, saving settings and stopping playback on death.
+The validator checks each dance, recording and icon. The HUD tests simulate the game, including first setup, all three optional shortcuts, live volume changes, saving settings and stopping playback on death.
 
 ## Review a dance before merging
 
@@ -32,5 +32,7 @@ Record the hero, mode and result on the pull request. Wait for a successful in-g
 ## Release builds
 
 The maintainer's local builder fits dances to Deadlock's hero rigs and packages them with the HUD, music and icons. It depends on version-specific game extracts and tools outside this repository. A clean clone supports editing and testing. It cannot produce the complete VPK by itself.
+
+For the single-player build, verify that each compressed clip and animation graph decodes identically to its source. Check the game log for decompression errors after launch.
 
 Before release, test the wheel in a solo and a shared Hideout. Verify the default shortcut, saved settings, a looping dance, a single-play dance and Force stop.

@@ -6,11 +6,11 @@ Press **M**. To change it, click **Menu key** above Music and press a spare key.
 
 First setup assigns M. Encore can't check every custom binding, so even a key that needs no confirmation can replace an existing shortcut.
 
-### Random Dance and Replay Last shortcuts
+### Random Dance, Replay Last and Stop shortcuts
 
-Both start unbound. Open the wheel and click **Random key** or **Replay key** on the left. Press a spare key, then click the same button again if asked to confirm. **Esc** cancels. **Backspace** clears the selected shortcut.
+All three start unbound. Open **Additional Settings** and click **Random key**, **Replay key** or **Stop key**. Press a spare key, then click the same button again if asked to confirm. **Esc** cancels. **Backspace** clears the selected shortcut.
 
-Random Dance skips the current dance. Replay Last needs a dance to have played in this session. These shortcuts listen for keys through the HUD, so Deadlock may handle a key first. They leave the game's console bindings alone.
+Random Dance skips the current dance. Replay Last needs a dance to have played in this session. These shortcuts work with the wheel closed. They write actual game bindings and can replace another action. Clear the shortcut in Encore before restoring that action in Deadlock. Random and Stop use the frame time display, Random also uses the network quality graph, and Replay uses detailed network statistics.
 
 ### Recover a shortcut
 
@@ -45,6 +45,8 @@ Encore saves settings on your PC. On Windows, check these two locations.
 
 If you forget the shortcut, open the keybind file in a text editor and search for `cl_hud_telemetry_net_quality_graph_show 2`. The key on that line opens the wheel. Use the game to change it.
 
+The Stop key label is held by the current HUD. A game binding can outlast the HUD, so clear the Stop key before removing Encore.
+
 The browser entry is called `deadlock.encore` under `https://devvenheimer.github.io`.
 
 Encore needs an internet connection to load its [settings page](settings.html) from GitHub Pages. The [page code](settings.js) reads and writes preferences locally without sending them to GitHub.
@@ -55,14 +57,14 @@ Check that addon loading is enabled and only one copy of the VPK is installed. C
 
 ### Who can see my dance?
 
-Only you. Encore skips playback if it can't identify your hero. **Force stop** ends a dance. With **Move & dance** off, moving also stops it.
+Only you. The single-player build plays dances and music locally. It skips playback if it cannot identify your hero. **Force stop** ends a dance. With **Move & dance** off, moving also stops it.
 
 ### How do I remove it?
 
-1. Note the wheel key. If you forgot it, [look it up in the keybind file](#where-are-my-settings).
+1. Clear any optional Random, Replay and Stop shortcuts with **Backspace** in **Additional Settings**. Note the wheel key. If you forgot it, [look it up in the keybind file](#where-are-my-settings).
 2. Close Deadlock. Uninstall Encore through the same mod manager you used to install it. For a manual install, remove only Encore's VPK from `Deadlock/game/citadel/addons/` (normally `pak89_dir.vpk`).
 3. Relaunch Deadlock. Restore the original action for the wheel key and any other shortcut Encore replaced. If the wheel key was previously unused and is still bound to Encore, run `unbind M` in the console, replacing `M` with your actual wheel key. Skip this if you've already reassigned it.
-4. Restore your previous network quality graph setting in Deadlock or use the corresponding command below.
+4. If you used the optional shortcuts, restore your preferred frame time and detailed network displays. Restore your previous network quality graph setting in Deadlock or use the corresponding command below.
 
 | Display | Console command |
 | --- | --- |
@@ -72,7 +74,7 @@ Only you. Encore skips playback if it can't identify your hero. **Force stop** e
 
 #### Remove saved preferences too
 
-The three preferences are inactive once you remove Encore. If you have access to developer tools for Steam's embedded browser, open the [settings page](https://devvenheimer.github.io/DeadlockEncore/settings.html) there. In **Local Storage**, select `https://devvenheimer.github.io` and delete only `deadlock.encore`. Your regular web browser has separate storage.
+The saved preferences are inactive once you remove Encore. If you have access to developer tools for Steam's embedded browser, open the [settings page](https://devvenheimer.github.io/DeadlockEncore/settings.html) there. In **Local Storage**, select `https://devvenheimer.github.io` and delete only `deadlock.encore`. Your regular web browser has separate storage.
 
 Steam's [Delete Web Browser Data](https://steamcommunity.com/discussions/forum/2/3801650943419196523/?l=english) option under **Settings → In Game** can also reset these preferences. It clears data for other sites and can sign you out of them. **Don't delete the shared `leveldb` folder or the game's keybind files.**
 

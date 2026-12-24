@@ -1,7 +1,7 @@
 const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
 const code=fs.readFileSync(process.argv[2] || __dirname+'/../src/encore.js','utf8');
 const lobby=code.includes('CitadelHeroScenePanelNew');
-const multiplayer=code.includes('const limitedRigs = {"6":');
+const limitedRigs=code.includes('const limitedRigs = {"6":');
 const elements=[], keys={}, entitySounds=[];
 let failSceneCreation=false;
 const namedOnly=code.includes('const firstSlotTarget=null;');
@@ -18,7 +18,7 @@ function browser(p) {
    setItem(k,v){assert.equal(k,'deadlock.encore');stored=v}
  };
  p.SetURL=url=>{
-   assert(url.startsWith('https://devvenheimer.github.io/DeadlockEncore/settings.html#'));
+   assert(url.startsWith('https://devvenheimer.github.io/DeadlockEncore/settings.html?shortcuts=3#'));
    if(dropPage)return;
    location.hash=new URL(url).hash;
    if(window.hashchange)window.hashchange();
@@ -29,6 +29,7 @@ function browser(p) {
      if(response.prefs) {
        delete response.prefs.random;
        delete response.prefs.replay;
+       delete response.prefs.stop;
        stored=JSON.stringify(response.prefs);
        title='FL1:'+JSON.stringify(response);
      }
@@ -37,7 +38,7 @@ function browser(p) {
  };
 }
 function panel(type,parent,id,attrs={}) {
-  assert.notEqual(type,'Slider');
+  if(type==='Slider')assert.equal(attrs.direction,'horizontal');
   assert(!type.startsWith('Popup'));
   if (process.env.NO_MUSIC_PANEL && id==='EncoreMusic') throw new Error('test music panel unavailable');
   const p={type,paneltype:type,parent,id,style:{},visible:true,valid:true,classes:new Set(),
@@ -49,7 +50,7 @@ function panel(type,parent,id,attrs={}) {
     DeleteAsync(){
       this.valid=false;
       for(const child of elements) if(child.parent===this && child.valid) child.DeleteAsync();
-    }, BHasClass(c){return this.classes.has(c)},
+    }, AddClass(c){this.classes.add(c)}, BHasClass(c){return this.classes.has(c)},
     events:{},SetPanelEvent(n,fn){this.events[n]=fn},SetImage(uri){this.uri=uri}};
   if(type===(lobby?'CitadelHeroScenePanelNew':'CitadelScenePanel')) {
     if(failSceneCreation)throw new Error('test scene unavailable');
@@ -85,7 +86,10 @@ function panel(type,parent,id,attrs={}) {
     };
     p.PlayEntitySoundEvent=(target,name)=>entitySounds.push([target,name]);
   }
-  if(type==='CitadelHTMLPanel')browser(p);
+  if(type==='CitadelHTMLPanel'){
+    assert.equal(id,'EncoreStorage');
+    browser(p);
+  }
   elements.push(p);
   if(type==='CitadelBinding') keys[attrs.action]=p;
   return p;
@@ -115,7 +119,7 @@ function sequence(name) {return [...Array(39).fill(name),'hold'];}
 const sequenceLength=sequence('dance0').length;
 let observed='idle',ignoreUntil=0,rejectUntil=0;
 const localImage=panel("CitadelHeroImage",panel("Panel",core,"PlayerLevel"),"HeroImage");
-localImage.heroid=multiplayer?31:64;
+localImage.heroid=limitedRigs?31:64;
 let accepted=true,autoLoad=true,dropStop=false;
 const telemetry=panel("Panel",core,"net_quality_in_graph");telemetry.visible=false;
 const $={RegisterEventHandler:(name,p,fn)=>{
@@ -129,10 +133,13 @@ const $={RegisterEventHandler:(name,p,fn)=>{
     (context.localKeys??={})[key]=callback;
  }else{assert.match(key,/^key_[a-z0-9]+$/);bindings[key]=callback;}
 },Msg:m=>logs.push(m),DispatchEvent:(name,id)=>{if(name==='CitadelConCommand'){if(id==='cl_hud_telemetry_net_quality_graph_show 0'){graphResets++;telemetry.visible=false;}else commands.push(id)}else {assert.equal(name,'PlaySoundEffect');sounds.push(id)}},GetContextPanel:()=>host,CreatePanel:panel,Schedule:(interval,cb)=>{queue.push({at:now+interval*1000,cb});queue.sort((a,b)=>a.at-b.at)}};
-const gains=[],released=[];
+const gains=[],released=[],levels=[],levelStops=[];
 const context=vm.createContext({$,Date:{now:()=>now},
- PlayUISoundEvent(name){gains.push(name);return gains.length},
- StopUISoundEvent(handle){released.push(handle)}});
+ PlayUISoundEvent(name){
+   if (/^Encore\.LocalVol\./.test(name))return -levels.push(name);
+   gains.push(name);return gains.length;
+ },
+ StopUISoundEvent(handle){if(handle<0)levelStops.push(-handle);else released.push(handle)}});
 vm.runInContext(code,context);
 assert(!hud.FindChildTraverse('EncoreNative'));
 
@@ -148,7 +155,7 @@ function advance(ms){
 advance(90);assert.deepEqual(writes,[]);
 assert.deepEqual(commands.splice(0),['bind M "cl_hud_telemetry_net_quality_graph_show 2"']);
 assert.equal(graphResets,1);
-assert.deepEqual(JSON.parse(stored),{key:'M',volume:50,move:false,random:'',replay:''});
+assert.deepEqual(JSON.parse(stored),{key:'M',volume:50,move:false,random:'',replay:'',stop:''});
 assert.deepEqual(Object.keys(bindings),['key_m']);
 const wheel=hud.FindChildTraverse("EncoreWheel"), root=hud.FindChildTraverse("EncoreNative"), title=hud.FindChildTraverse("EncoreName");
 const capture=hud.FindChildTraverse("EncoreInput");
@@ -206,12 +213,13 @@ function activeScene(){
  assert(scenes[0].parent.valid);
  return scenes[0];
 }
+assert(!/EncorePair|EncoreRelay|EncoreMute|EncoreModBadge|EncoreRemote|EncoreToggle_|EncoreStopAll/.test(code));
 assert(!hud.FindChildTraverse('EncoreMusic'));
 toggle();checkOpen();
 checkNoScene();
 
 const replayButton=hud.FindChildTraverse('EncoreReplay');
-assert.equal(replayButton.style.position, lobby ? '768px 468px 0px' : '768px 362px 0px');
+assert.equal(replayButton.style.position, lobby ? '768px 468px 0px' : '844px 308px 0px');
 assert.equal(hud.FindChildTraverse('EncoreReplayText').text,'Replay Last');
 click(replayButton);checkOpen();checkNoScene();
 assert.deepEqual(writes,[]);assert.deepEqual(gains,[]);
@@ -220,7 +228,7 @@ if(process.env.NO_MUSIC_PANEL){
  assert(logs.some(m=>m.includes('test music panel unavailable')));
  click(center(0));checkHidden();advance(1600);
  assert.deepEqual(writes,sequence('dance0'));
- assert.deepEqual(gains,['Footlights.D0.V50']);
+ assert.deepEqual(gains,['Encore.LocalMusic.D0']);
  toggle();checkOpen();toggle();checkHidden();
  console.log('Wheel opening and playback survive music panel initialization failure.');
  process.exit(0);
@@ -228,7 +236,7 @@ if(process.env.NO_MUSIC_PANEL){
 if(!lobby){
  // No previous dance to recover, so even Force stop needs no scene.
  click(hud.FindChildTraverse('EncoreStop'));checkHidden();checkNoScene();
- toggle();press('MoveForward');click(center(1));press();checkHidden();checkNoScene();
+ toggle();press('MoveForward');click(center(1));press();advance(550);checkHidden();checkNoScene();
  assert(!elements.some(p=>p.id==='EncoreController'));
  toggle();failSceneCreation=true;click(center(1));failSceneCreation=false;
  checkHidden();checkNoScene();
@@ -249,16 +257,21 @@ if(!lobby){
  toggle();checkOpen();checkNoScene();
 }
 const slider=hud.FindChildTraverse('EncoreVolume'),percent=hud.FindChildTraverse('EncorePercent');
-assert.equal(slider.type,'Panel');
-assert.equal(slider.parent.style.position,'768px 218px 0px');
+assert.equal(slider.type,'Slider');
+assert.deepEqual([slider.min,slider.max,slider.value],[0,100,50]);
+assert.equal(slider.parent.style.position,'844px 180px 0px');
 assert.equal(percent.text,'50%');
-const gain=i=>hud.FindChildTraverse('EncoreGain'+i);
-gain(0).events.onmousedown();
-for (const i of [0,15,20,10]) {
- gain(i).events.onmouseover();advance(165);
- assert.equal(percent.text,(5*i)+'%');checkOpen();
+function setLevel(value){
+ const control=hud.FindChildTraverse('EncoreVolume');
+ control.value=value;
+ control.events.onvaluechanged();
 }
-gain(10).events.onmouseup();gain(0).events.onmouseover();assert.equal(percent.text,'50%');
+assert.deepEqual(levels.slice(0,1),['Encore.LocalVol.50']);
+for (const value of [0,75,100,50]) {
+ setLevel(value);advance(165);
+ assert.equal(percent.text,value+'%');checkOpen();
+ assert.equal(levels.at(-1),'Encore.LocalVol.'+value);
+}
 assert.deepEqual(gains,[]);
 assert.deepEqual(released,[]);
 assert.deepEqual(writes,[]);
@@ -284,7 +297,7 @@ for(let i=0;i<8;i++){
  assert.deepEqual(writes,burst);
  assert.equal(hud.FindChildTraverse('EncoreReady').visible,false);
  assert.deepEqual(entitySounds,[]);assert.deepEqual(sounds,[]);traces.push(writes[0]);
- assert.equal(gains.at(-1),'Footlights.D'+i+'.V50');
+ assert.equal(gains.at(-1),'Encore.LocalMusic.D'+i);
  toggle();checkOpen();assert.deepEqual(writes,burst);
  assert.equal(wheelCaption.text,'Pick another to switch');
  const hover=center(i);
@@ -293,20 +306,20 @@ for(let i=0;i<8;i++){
  hover.events.onmouseout();
  assert.equal(wheelCaption.text,'Pick another to switch');
  if (i===0) {
-   gain(0).events.onactivate();assert.equal(released.at(-1),gains.length);
-   gain(20).events.onactivate();advance(165);assert.equal(gains.at(-1),'Footlights.D0.V100');
-   gain(15).events.onactivate();advance(165);assert.equal(gains.at(-1),'Footlights.D0.V75');
-   gain(10).events.onactivate();advance(165);assert.equal(gains.at(-1),'Footlights.D0.V50');
-   const before=gains.length;
-   gain(12).events.onmousedown();advance(25);gain(14).events.onmouseover();advance(25);
-   gain(10).events.onmouseover();gain(10).events.onmouseup();advance(165);
-   assert.equal(gains.length,before+1);
-   assert.equal(gains.at(-1),'Footlights.D0.V50');
+   // Slider events change the gain while the same song keeps playing.
+   const before=gains.length, stops=released.length;
+   for (const value of [0,100,75,50,60,70,50]) {
+     setLevel(value);advance(25);
+     assert.equal(levels.at(-1),'Encore.LocalVol.'+value);
+   }
+   advance(165);
+   assert.equal(gains.length,before);
+   assert.equal(released.length,stops);
  }
  assert.equal(title.text,names[i]);
  toggle();checkHidden();assert.deepEqual(writes,burst);
  checkNoScene();
- press(moves[0]);advance(100);press();assert.deepEqual(writes,burst.concat('stop'));
+ press(moves[0]);advance(100);press();advance(550);assert.deepEqual(writes,burst.concat(Array(5).fill('stop')));
  checkNoScene();
  assert.equal(released.at(-1),gains.length);
 }
@@ -316,9 +329,9 @@ assert.deepEqual(slots.slice(0,8),names);
 const soundIds=JSON.parse(code.match(/const recorded = (?:\/\*TRACKS\*\/)?(null|\[.*?\]);/)[1]);
 // Click the actual button with deterministic draws across both wheel pages.
 const randomButton=hud.FindChildTraverse('EncoreRandom');
-assert.equal(randomButton.style.position, lobby ? '768px 408px 0px' : '768px 302px 0px');
+assert.equal(randomButton.style.position, lobby ? '768px 408px 0px' : '844px 258px 0px');
 assert.equal(hud.FindChildTraverse('EncoreRandomText').text,'Random Dance');
-if (!lobby && !multiplayer && slots.length>8) {
+if (!lobby && !limitedRigs && slots.length>8) {
  const rng=vm.runInContext('Math',context);
  const originalRandom=rng.random;
  let draws=[8,8,4];
@@ -369,12 +382,12 @@ if (process.env.ENCORE_SWITCH_CASE) {
   } else windowStart=1390;
   click(center(6));
   assert.equal(tidyTimes.length,0);
-  advance(35);
+  advance(200);
+  assert.equal(tidyTimes.length,0);
+  assert.equal(gains.length,songs);
+  // Four exit pulses, a fresh scene and an accepted selector precede the song.
+  for(let i=0;i<200 && !tidyTimes.length;i++)advance(1);
   assert.equal(tidyTimes.length,1);
-  assert.equal(gains.length,songs);
-  advance(64);
-  assert.equal(gains.length,songs);
-  advance(1);
   assert.equal(gains.length,songs+1);
   if (process.env.ENCORE_SWITCH_CASE==='stall') {
     advance(tidyTimes[0]+1235-now);
@@ -385,7 +398,7 @@ if (process.env.ENCORE_SWITCH_CASE) {
   advance(2400);
   console.log(process.env.ENCORE_SWITCH_CASE, 'observed:',observed, 'Tidy writes:',tidyTimes.length, 'new music events:',gains.length-songs);
   assert.equal(gains.length,songs+1);
-  assert.equal(gains.at(-1),'Footlights.D14.V50');
+  assert.equal(gains.at(-1),'Encore.LocalMusic.D14');
   assert.equal(observed,'dance14');
   assert.equal(writes.at(-1),'hold');
   assert.equal(tidyTimes.length,new Set(tidyTimes).size);
@@ -420,7 +433,7 @@ else {
    click(p);checkHidden();advance(1600);
    if(soundIds){
      assert.equal(gains.length,musicCount+Number(soundIds.includes(j)));
-     if(soundIds.includes(j))assert.equal(gains.at(-1),'Footlights.D'+j+'.V50');
+     if(soundIds.includes(j))assert.equal(gains.at(-1),'Encore.LocalMusic.D'+j);
    }
    assert.deepEqual(writes.slice(-sequenceLength),sequence('dance'+j));
    traces.push(writes.at(-2));
@@ -429,9 +442,10 @@ else {
  }
  click(next);assert.equal(indicator.text,'PAGE 1 / '+pages);
  assert(images[2].uri.endsWith('/poses.vsvg'));
- assert.equal(writes.filter(x=>x==='stop').length,0);
+ // One exit sequence per switch after the first selection on page two.
+ assert.equal(writes.filter(x=>x==='stop').length,4*(slots.length-9));
  click(center(0));advance(1600);assert.equal(writes.at(-2),'dance0');
- press(moves[0]);advance(100);press();checkHidden();checkNoScene();
+ press(moves[0]);advance(100);press();advance(550);checkHidden();checkNoScene();
 }
 // All four bindings are read-only. Cancel both before and long after the
 // selector pulse is over. No delayed hold or selector may restart a dance.
@@ -446,10 +460,11 @@ for(const [i,move] of moves.entries()){
   if(wait>60000)assert.notEqual(released.at(-1),gains.length);
  press(move);advance(wait>=1400 ? 100 : 40);
   assert.equal(writes.at(-1),'stop',move+' at '+wait);
-  const end=writes.length;
+  const firstStop=writes.indexOf('stop');
   press();advance(1500);
-  assert.equal(writes.length,end);
-  assert.equal(writes.filter(x=>x==='stop').length,1);
+  // A loaded scene also accepts the initial stop before the five retries.
+  assert.deepEqual(writes.slice(firstStop),Array(wait<1400?6:5).fill('stop'));
+  checkNoScene();
   assert.deepEqual(commands,['hud_free_cursor 1','hud_free_cursor 0']);
   checkHidden();
  }
@@ -489,7 +504,7 @@ assert.equal(moveButton.parent.style.verticalAlign,'center');
 for(const [i,p] of [moveButton,force].entries()){
  const [x,y]=p.style.position.split(' ').map(parseFloat);
  assert(x-parseFloat(p.parent.style.width)/2>270);
- assert.equal(y,38+60*i);
+ assert.equal(y,34+48*i);
  assert(x+parseFloat(p.style.width)<=parseFloat(p.parent.style.width));
 }
 // The scene can silently miss a selector even when the audio call succeeds.
@@ -508,7 +523,7 @@ if (!lobby && slots.length>=16) {
    assert.equal(observed,mode+'15','Groove Jam must switch to Showstopper after dropped commands');
    checkNoScene();
    assert.equal(gains.length,before+1);
-   assert.equal(gains.at(-1),'Footlights.D15.V50');
+   assert.equal(gains.at(-1),'Encore.LocalMusic.D15');
    assert.equal(writes.at(-1),'hold');
    // A real rejection must defer the song until the selector can be sent.
    toggle();writes.length=0;rejectUntil=now+650;
@@ -517,19 +532,19 @@ if (!lobby && slots.length>=16) {
    assert.equal(gains.length,before+1);
    advance(1600);assert.equal(observed,mode+'8');
    assert.equal(gains.length,before+2);
-   assert.equal(gains.at(-1),'Footlights.D8.V50');
+   assert.equal(gains.at(-1),'Encore.LocalMusic.D8');
    toggle();click(prev);click(force);advance(1450);
  }
  toggle();click(moveButton);assert(moveText.text.endsWith('OFF'));
  click(center(1));advance(1600);toggle();
  const prior=gains.length;writes.length=0;
- click(center(3));advance(35);assert.equal(writes[0],'dance3');
+ click(center(3));advance(35);assert.equal(writes[0],'stop');
  assert.equal(gains.length,prior);
  press('MoveForward');advance(200);press();advance(1400);
  assert.equal(gains.length,prior);assert.equal(observed,'idle');
  toggle();click(center(1));advance(1600);toggle();
  click(center(3));toggle();click(center(6));advance(1800);
- assert.equal(observed,'dance6');assert.equal(gains.at(-1),'Footlights.D6.V50');
+ assert.equal(observed,'dance6');assert.equal(gains.at(-1),'Encore.LocalMusic.D6');
  toggle();click(force);advance(1600);assert.equal(observed,'idle');
  // A forced stop while waiting for an accepted selector cancels the queued song too.
  toggle();click(center(1));advance(1600);toggle();
@@ -539,7 +554,7 @@ if (!lobby && slots.length>=16) {
  // Re-selecting the same dance lets the player recover from a missed start.
  toggle();click(center(3));advance(1600);toggle();writes.length=0;
  click(center(3));advance(1600);
- assert.deepEqual(writes,['stop','stop',...sequence('dance3')]);
+ assert.deepEqual(writes,[...Array(4).fill('stop'),...sequence('dance3')]);
  assert.equal(gains.length,pendingSong+2);
  toggle();click(force);advance(1600);
  console.log('Groove Jam to Showstopper, delayed selectors, movement and rapid switches passed.');
@@ -548,20 +563,20 @@ writes.length=0;
 toggle();click(center(7));advance(70);toggle();checkOpen();advance(1600);
 assert.deepEqual(writes,sequence('dance7'));
 click(center(3));advance(120);root.classes.add('gScoreboardOpen');advance(1600);
-assert.deepEqual(writes.slice(sequenceLength),sequence('dance3'));checkHidden();
+assert.deepEqual(writes.slice(sequenceLength),[...Array(4).fill('stop'),...sequence('dance3')]);checkHidden();
 root.classes.clear();advance(500);
 toggle();click(hud.FindChildTraverse('EncoreCancel'));advance(500);checkHidden();
-assert.equal(writes.filter(x=>x==='stop').length,0);
+assert.equal(writes.filter(x=>x==='stop').length,4);
 toggle();click(moveButton);advance(55);checkOpen();assert(moveText.text.endsWith('ON'));
 assert.equal(writes.at(-1),lobby?'hold':'unlock');
 press(...moves);advance(2300);checkOpen();
 click(center(1));checkHidden();advance(90);toggle();click(center(6));advance(1600);
 assert.deepEqual(writes.slice(-sequenceLength),sequence('move6'));
-assert.equal(writes.filter(x=>x==='stop').length,0);
+assert.equal(writes.filter(x=>x==='stop').length,12);
 if(pages>1){
  toggle();click(next);click(center(0));advance(1600);checkHidden();
  assert.deepEqual(writes.slice(-sequenceLength),sequence('move8'));
- toggle();click(prev);toggle();checkHidden();assert.equal(writes.filter(x=>x==='stop').length,0);
+ toggle();click(prev);toggle();checkHidden();assert.equal(writes.filter(x=>x==='stop').length,16);
 }
 // Crossing the former one-minute limit must not stop or restart playback.
 const settled=writes.length;
@@ -662,7 +677,8 @@ if(!lobby){
  writes.length=0;toggle();click(center(2));advance(35);
  activeScene().events.GameScenePanelSceneUnloaded();
  checkNoScene();
- advance(1600);assert.deepEqual(writes,['dance2']);
+ // Unloading during the exit pulse cancels the next selection.
+ advance(1600);assert.deepEqual(writes,['stop']);
  assert.equal(gains.length,songsBeforeUnload);
  toggle();checkOpen();
  assert.equal(title.text,'Pick a dance');
@@ -736,9 +752,16 @@ if(!lobby){
    assert(writes.length>0 && writes.every(x=>x==='stop'));
    // Losing the roster during playback also needs to stop the animation on recovery.
    toggle();click(center(6));advance(1600);writes.length=0;
-   abrams.badge.heroid=63;advance(600);assert.deepEqual(writes,[]);
+   abrams.badge.heroid=63;advance(280);assert.deepEqual(writes,[]);
    assert.equal(released.at(-1),gains.length);
    abrams.badge.heroid=6;advance(1350);
+   assert(writes.length>0 && writes.every(x=>x==='stop'));
+   // Beyond the short automatic retry window, recover with an explicit Force stop.
+   toggle();click(center(6));advance(1600);writes.length=0;
+   abrams.badge.heroid=63;advance(600);assert.deepEqual(writes,[]);
+   assert.equal(released.at(-1),gains.length);
+   abrams.badge.heroid=6;advance(1350);assert.deepEqual(writes,[]);
+   toggle();click(force);advance(1400);
    assert(writes.length>0 && writes.every(x=>x==='stop'));
    toggle();click(center(6));advance(1600);toggle();writes.length=0;
    click(force);first.badge.heroid=50;writes.length=0;advance(1400);
@@ -822,7 +845,7 @@ assert(commands.every(c=>/^hud_free_cursor [01]$/.test(c)));
 toggle();checkOpen();
 const menu=hud.FindChildTraverse('EncoreBind');
 const keyLabel=()=>hud.FindChildTraverse('EncoreBindText').text;
-assert.equal(menu.style.position,'768px 158px 0px');
+assert.equal(menu.style.position,'844px 130px 0px');
 assert.match(keyLabel(),/Menu key +M$/);
 function pressKey(code) {
  const panel=hud.FindChildTraverse('EncoreListen');
@@ -855,15 +878,15 @@ assert.match(keyLabel(),/Menu key +K$/);
 checkOpen();
 bindings.key_m();advance(150);assert(wheel.visible);
 if(!moveText.text.endsWith('ON'))click(moveButton);
-gain(13).events.onactivate();advance(600);
-assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:65,random:'',replay:''});
+setLevel(65);advance(600);
+assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:65,random:'',replay:'',stop:''});
 bindings.key_k();advance(150);checkHidden();
 bindings.key_k();advance(150);assert(wheel.visible);
 host.valid=false;advance(21000);assert(!root.valid&&!queue.length);
-function restart() {
+function restart(expectedCommands=[], resets=0) {
   host.valid=true;commands.length=0;graphResets=0;
   vm.runInContext(code,context);advance(100);
-  assert.deepEqual(commands,[]);assert.equal(graphResets,0);
+  assert.deepEqual(commands.splice(0),expectedCommands);assert.equal(graphResets,resets);
 }
 restart();
 bindings.key_m();advance(150);assert(!hud.FindChildTraverse('EncoreWheel').visible);
@@ -876,14 +899,14 @@ host.valid=false;advance(13000);
 dropPage=true;restart();advance(13000);toggle();
 assert.match(keyLabel(),/Retry/);
 assert(hud.FindChildTraverse('EncoreWheel').visible);
-hud.FindChildTraverse('EncoreGain0').events.onactivate();
+setLevel(0);
 dropPage=false;advance(900);
-assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:0,random:'',replay:''});
+assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:0,random:'',replay:'',stop:''});
 assert.match(keyLabel(),/Menu key +K$/);
 host.valid=false;advance(13000);
 stored=JSON.stringify({key:'D',move:true,volume:75});
 restart();advance(600);
-assert.deepEqual(JSON.parse(stored),{key:'M',move:true,volume:75,random:'',replay:''});
+assert.deepEqual(JSON.parse(stored),{key:'M',move:true,volume:75,random:'',replay:'',stop:''});
 assert.deepEqual(commands,[]);
 toggle();assert.match(keyLabel(),/Menu key +M$/);
 assert.equal(hud.FindChildTraverse('EncorePercent').text,'75%');
@@ -907,7 +930,7 @@ assert.equal(JSON.parse(stored).key,'PGUP');
 host.valid=false;advance(13000);
 console.log('Wheel key, confirmation, cancel, storage, reload, offline retry and invalid settings passed.');
 
-if (!lobby && !multiplayer) {
+if (!lobby && !limitedRigs) {
  // Upgrade an old profile without changing the existing menu key or other settings.
  for(const row of top.Children()) row.DeleteAsync();
  addPlayer(top,0,64).classes.add('LocalPlayer');
@@ -917,7 +940,7 @@ if (!lobby && !multiplayer) {
  const find=id=>hud.FindChildTraverse('Encore'+id);
  const activate=id=>{find(id).events.onactivate();advance(80);};
  const assign=(id,key)=>{activate(id);pressKey('key_'+key);advance(200);};
- toggle();
+ toggle();activate('ExtraToggle');
  for(const id of ['RandomKey','ReplayKey']) assert.match(find(id+'Text').text,/Unbound$/);
  assign('RandomKey','h');
  assert.match(find('RandomKeyText').text,/ H$/);
@@ -929,10 +952,13 @@ if (!lobby && !multiplayer) {
  bindings.key_h();advance(200);assert(find('Listen'));
  pressKey('key_escape');
  assign('ReplayKey','i');
- assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'H',replay:'I'});
- assert(!commands.some(c=>/^(un)?bind /.test(c)));
+ assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'H',replay:'I',stop:''});
+ const randomBind='bind H "cl_hud_telemetry_net_quality_graph_show 2; cl_hud_telemetry_frametime_show 2"';
+ const resetFrame='cl_hud_telemetry_frametime_show 0';
+ const replayBind='bind I "toggle cl_hud_telemetry_net_detailed 2 0"';
+ assert.deepEqual([...new Set(commands)],['hud_free_cursor 1',randomBind,resetFrame,replayBind]);
  const staleRandom=bindings.key_h;
- toggle();host.valid=false;advance(21000);restart();
+ toggle();host.valid=false;advance(21000);restart([randomBind,resetFrame,replayBind],1);
  assert.notEqual(staleRandom,bindings.key_h);
  writes.length=0;
  staleRandom();bindings.key_i();advance(200);
@@ -947,19 +973,70 @@ if (!lobby && !multiplayer) {
  toggle();activate('Stop');advance(1500);writes.length=0;
  bindings.key_i();advance(1700);
  assert.deepEqual(writes,sequence('dance0'));assert(!find('Wheel').visible);
- toggle();activate('Stop');advance(1500);toggle();
+ toggle();activate('Stop');advance(1500);toggle();activate('ExtraToggle');
  assign('RandomKey','l');
  assign('ReplayKey','backspace');
- assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'L',replay:''});
+ assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'L',replay:'',stop:''});
  assert.match(find('ReplayKeyText').text,/Unbound$/);
  assign('RandomKey','backspace');
  toggle();writes.length=0;
  bindings.key_h();bindings.key_i();bindings.key_l();advance(1800);
  assert.deepEqual(writes,[]);
- assert(!commands.some(c=>/^(un)?bind /.test(c)));
+ assert.deepEqual([...new Set(commands.filter(c=>/^(un)?bind /.test(c)))],
+   ['unbind H',randomBind.replace('bind H','bind L'),replayBind,'unbind I','unbind L']);
+ // The Stop shortcut must also work during playback with the wheel closed.
+ toggle();activate('ExtraToggle');
+ assert(find('ExtraPanel').visible);
+ assert.deepEqual(['RandomKey','ReplayKey','StopKey'].map(id=>find(id).parent.id),
+   Array(3).fill('EncoreExtraPanel'));
+ assign('StopKey','h');
+ assert.match(find('StopKeyText').text,/ H$/);
+ assert(commands.includes('bind H "cl_hud_telemetry_frametime_show 2"'));
+ toggle();
+ assert(!find('ExtraPanel').visible);
+ toggle();activate('Replay');advance(1800);
+ assert.equal(observed,'dance0');
+ bindings.key_h();advance(1600);
+ assert.equal(observed,'idle');
+ assert(!find('Wheel').visible);
+ assert.equal(released.at(-1),gains.length);
+ toggle();activate('ExtraToggle');assign('StopKey','backspace');
+ assert.match(find('StopKeyText').text,/Unbound$/);
+ assert.equal(commands.filter(c=>c==='unbind H').length,2);
+ assert.equal(JSON.parse(stored).stop,'');
+ toggle();
  host.valid=false;advance(21000);
+ // Punctuation must survive both the hosted helper and a fresh HUD.
+ stored=JSON.stringify({key:'K',move:false,volume:50});
+ restart();toggle();activate('ExtraToggle');
+ assign('RandomKey','period');
+ assign('ReplayKey','slash');
+ assign('StopKey','o');
+ assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'.',replay:'/',stop:'O'});
+ assert.doesNotMatch(find('Ready').text,/session only/);
+ toggle();host.valid=false;advance(21000);
+ restart([randomBind.replace('bind H','bind "."'),resetFrame,replayBind.replace('bind I','bind "/"'),
+   'bind O "cl_hud_telemetry_frametime_show 2"',resetFrame],1);
+ toggle();activate('ExtraToggle');
+ assert.match(find('RandomKeyText').text,/ \.$/);
+ assert.match(find('ReplayKeyText').text,/ \/$/);
+ assert.match(find('StopKeyText').text,/ O$/);
+ toggle();rng.random=()=>0;
+ try { bindings.key_period();advance(1800); } finally { rng.random=originalRandom; }
+ assert.equal(observed,'dance0');
+ bindings.key_o();advance(1600);
+ assert.equal(observed,'idle');
+ toggle();activate('ExtraToggle');assign('StopKey','backspace');
+ assert.equal(JSON.parse(stored).stop,'');
+ toggle();host.valid=false;advance(21000);
+ for(const stop of ['K','W','BACKSPACE','O;quit']) {
+   stored=JSON.stringify({key:'K',move:false,volume:50,stop});
+   restart();toggle();activate('ExtraToggle');
+   assert.match(find('StopKeyText').text,/Unbound$/);
+   toggle();host.valid=false;advance(21000);
+ }
  stored=JSON.stringify({key:'K',move:false,volume:50,random:'W',replay:'K'});
- restart();toggle();
+ restart();toggle();activate('ExtraToggle');
  for(const id of ['RandomKey','ReplayKey']) assert.match(find(id+'Text').text,/Unbound$/);
  legacyPage=true;
  assign('RandomKey','h');
@@ -973,6 +1050,7 @@ if (!lobby && !multiplayer) {
 }
 
 for(const [actual,expected] of calls)assert.equal(actual,expected);
+assert.deepEqual(levelStops,levels.map((_,i)=>i+1));
 assert.deepEqual(released,gains.map((_,i)=>i+1));
 assert.equal(commands.at(-1),'hud_free_cursor 0');
 assert(!logs.some(s=>s.includes('failed')||s.includes('input:')));

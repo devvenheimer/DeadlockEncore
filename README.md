@@ -2,14 +2,14 @@
 
 An emote wheel for Deadlock.
 
-[![Download VPK](https://img.shields.io/badge/download-VPK-brightgreen)](https://github.com/devvenheimer/DeadlockEncore/releases/latest/download/pak89_dir.vpk) [![Latest release](https://img.shields.io/github/v/release/devvenheimer/DeadlockEncore)](https://github.com/devvenheimer/DeadlockEncore/releases) [![Downloads](https://img.shields.io/github/downloads/devvenheimer/DeadlockEncore/total)](https://github.com/devvenheimer/DeadlockEncore/releases)
+[![Download VPK](https://img.shields.io/badge/download-VPK-brightgreen)](#installation) [![Latest release](https://img.shields.io/badge/release-V2.0.0-blue)](https://github.com/devvenheimer/DeadlockEncore/releases) [![Downloads](https://img.shields.io/github/downloads/devvenheimer/DeadlockEncore/total)](https://github.com/devvenheimer/DeadlockEncore/releases)
 
 <img src="assets/encore.gif" width="100%" alt="A player takes down Bebop, opens the Encore wheel and picks a dance in the snow.">
 
 ## Installation
 
-1. [Download pak89_dir.vpk](https://github.com/devvenheimer/DeadlockEncore/releases/latest/download/pak89_dir.vpk).
-2. Install it with Deadlock Mod Manager with addon loading enabled, or put it in your mods folder (`Deadlock/game/citadel/addons/`).
+1. Choose **[Single-player](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.0.0/pak89_dir.vpk)** or **[Multiplayer](https://github.com/devvenheimer/DeadlockEncore/tree/multiplayer)**.
+2. Install one VPK with Deadlock Mod Manager with addon loading enabled, or put it in your mods folder (`Deadlock/game/citadel/addons/`).
 
 **M** opens the wheel by default. First setup can overwrite an existing M bind. Use **Menu key** to choose a spare key.
 
