@@ -1,5 +1,5 @@
 "use strict";
-// The fragment stays in the browser. Older profiles have no emote shortcuts.
+// The fragment stays in the browser. Older profiles have no emote shortcuts or remoteVolume.
 (function () {
     const name = "deadlock.encore";
     // Match the single-character punctuation keys offered by the wheel.
@@ -8,10 +8,11 @@
         if (punctuation.has(key)) return true;
         return typeof key === "string" && /^(?:[A-Z0-9]|F[1-9]|F1[0-2]|INS|DEL|HOME|END|PGUP|PGDN|UPARROW|DOWNARROW|LEFTARROW|RIGHTARROW|SPACE|TAB|ENTER|BACKSPACE|CAPSLOCK|SCROLLLOCK|NUMLOCK)$/.test(key);
     }
+    function validVol(v) {
+        return Number.isInteger(v) && v >= 0 && v <= 100 && v % 5 === 0;
+    }
     function valid(p) {
-        return p && validKey(p.key)
-            && Number.isInteger(p.volume) && p.volume >= 0 && p.volume <= 100 && p.volume % 5 === 0
-            && typeof p.move === "boolean";
+        return p && validKey(p.key) && validVol(p.volume) && typeof p.move === "boolean";
     }
     function clean(p) {
         function optional(key) {
@@ -20,7 +21,8 @@
         const random=optional(p.random);
         const replay=p.replay===random ? "" : optional(p.replay);
         const stop=p.stop===random || p.stop===replay ? "" : optional(p.stop);
-        return {key:p.key, volume:p.volume, move:p.move, random, replay, stop};
+        const remoteVolume=validVol(p.remoteVolume) ? p.remoteVolume : 50;
+        return {key:p.key, volume:p.volume, move:p.move, random, replay, stop, remoteVolume};
     }
     function sync() {
         if (!location.hash || location.hash.length > 512) return;
@@ -31,11 +33,15 @@
             n = req.n;
             if (req.save !== undefined) {
                 if (!valid(req.save)) throw Error();
-                // Older wheels omit Stop. Only an explicit empty value clears it.
-                if (req.save.stop === undefined) {
+                // Older wheels omit Stop or remoteVolume. Only an explicit value changes them.
+                if (req.save.stop === undefined || req.save.remoteVolume === undefined) {
                     const previous = localStorage.getItem(name);
                     if (previous) {
-                        try { req.save.stop = JSON.parse(previous).stop; } catch (_) {}
+                        try {
+                            const prev = JSON.parse(previous);
+                            if (req.save.stop === undefined) req.save.stop = prev.stop;
+                            if (req.save.remoteVolume === undefined) req.save.remoteVolume = prev.remoteVolume;
+                        } catch (_) {}
                     }
                 }
                 localStorage.setItem(name, JSON.stringify(clean(req.save)));

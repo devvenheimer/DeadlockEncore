@@ -312,10 +312,121 @@ function resolvePeerPlayback(globalSee, globalHear, muteEntry) {
         hint.style.verticalAlign = "center";
         hint.style.marginTop = "26%";
         let readyUntil = Date.now()+6000;
+        const ENCORE_VERSION = "2.1.0";
+        const VERSION_URL = "https://relay.243521.xyz/version";
+        function isNewerVersion(latest, cur) {
+            const a = String(latest || "").split(".").map(Number);
+            const b = String(cur || "").split(".").map(Number);
+            if (a.length < 2 || a.some(n => !Number.isInteger(n) || n < 0)) return false;
+            for (let i = 0; i < Math.max(a.length, b.length); i++) {
+                const av = a[i] || 0, bv = b[i] || 0;
+                if (av !== bv) return av > bv;
+            }
+            return false;
+        }
+        (function checkVersionOnce() {
+            function isPlayableHud() {
+                try {
+                    const level = hud.FindChildTraverse("PlayerLevel");
+                    const img = valid(level) && level.FindChildTraverse("HeroImage");
+                    if (valid(img) && Number(img.heroid) > 0) return true;
+                    const top = getTopBar();
+                    if (!valid(top)) return false;
+                    const stack = [top];
+                    while (stack.length) {
+                        const node = stack.pop();
+                        if (!valid(node)) continue;
+                        if (node.paneltype === "CitadelHudTopBarPlayer" || /^TopBarPlayer[0-9]+$/.test(node.id)) {
+                            const b = getRowHeroBadge(node);
+                            if (valid(b) && Number(b.heroid) > 0) return true;
+                            continue;
+                        }
+                        const ch = node.Children() || [];
+                        for (let i = 0; i < ch.length; i++) stack.push(ch[i]);
+                    }
+                } catch (_) {}
+                return false;
+            }
+            function displayWhenReady(latest) {
+                const msg = "Encore v" + latest + " is available (you're on v" + ENCORE_VERSION + ")";
+                let tries = 0;
+                function pollReady() {
+                    if (!valid(root) || !valid(hint)) return;
+                    if (isPlayableHud() || ++tries >= 60) {
+                        $.Schedule(2.5, () => {
+                            if (!valid(root) || !valid(hint)) return;
+                            hint.text = msg;
+                            hint.style.color = "#ffc096";
+                            readyUntil = Date.now() + 10000;
+                            hint.visible = true;
+                            log("Displayed update banner: " + msg);
+                        });
+                        return;
+                    }
+                    $.Schedule(1.0, pollReady);
+                }
+                pollReady();
+            }
+            try {
+                if (typeof hud.GetAttributeString === "function" && hud.GetAttributeString("encore_ver_checked", "") === "1") return;
+                if (typeof hud.SetAttributeString === "function") hud.SetAttributeString("encore_ver_checked", "1");
+            } catch (_) {}
+            $.Schedule(2.0, () => {
+                if (!valid(root)) return;
+                let vp = null, done = false;
+                function cleanup() {
+                    if (done) return;
+                    done = true;
+                    if (valid(vp)) { try { vp.DeleteAsync(0); } catch (_) {} }
+                    vp = null;
+                }
+                try {
+                    vp = $.CreatePanel("CitadelHTMLPanel", root, "EncoreVersionCheck");
+                    vp.hittest = vp.hittestchildren = false;
+                    vp.style.width = vp.style.height = "2px";
+                    vp.style.opacity = "0.01";
+                    vp.style.position = "0px 0px 0px";
+                    $.RegisterEventHandler("HTMLTitle", vp, (src, text) => {
+                        if (done || src !== vp || typeof text !== "string") return;
+                        const m = /^ENR:VER:([0-9]+\.[0-9]+(?:\.[0-9]+)?)$/.exec(text.trim());
+                        if (!m) return;
+                        const latest = m[1];
+                        cleanup();
+                        if (isNewerVersion(latest, ENCORE_VERSION)) {
+                            log("Update available: v" + latest + " (current v" + ENCORE_VERSION + ")");
+                            displayWhenReady(latest);
+                        }
+                    });
+                    vp.SetURL(VERSION_URL + "?v=" + ENCORE_VERSION);
+                    $.Schedule(10.0, cleanup);
+                } catch (_) {
+                    cleanup();
+                }
+            });
+        })();
 const rosterIds=[1, 2, 3, 4, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 25, 27, 31, 35, 50, 52, 58, 60, 63, 64, 65, 66, 67, 69, 72, 76, 77, 78, 79, 80, 81, 84, 85, 86, 87, 88];
 // Per-hero concurrent remote playback adapter for the release wheel HUD.
 // Rendering layer only: no transport, no UI status labels, no debug hooks.
 let playerMutes = Object.create(null);
+let cachedTopBar = null;
+const rowHeroBadges = new WeakMap();
+function getTopBar() {
+    if (valid(cachedTopBar)) return cachedTopBar;
+    cachedTopBar = valid(hud) ? hud.FindChildTraverse("TopBar") : null;
+    return valid(cachedTopBar) ? cachedTopBar : null;
+}
+function getRowHeroBadge(row) {
+    const cached = rowHeroBadges.get(row);
+    if (valid(cached)) return cached;
+    const badge = row.FindChildTraverse("HeroBadge");
+    if (valid(badge)) {
+        rowHeroBadges.set(row, badge);
+        return badge;
+    }
+    rowHeroBadges.delete(row);
+    return null;
+}
+
 const rosterPlayback = (function () {
     const heroIds = rosterIds;
     const MAX_ONESHOT_MS = 30000;
@@ -415,6 +526,99 @@ const rosterPlayback = (function () {
 
     let closed = false;
 
+    // Pure-VPK v3: 4 concurrent soundstack-tracked remote dance slots (zero hero .vmdl_c overrides!)
+    const NUM_V3_SLOTS = 4;
+    const v3Slots = [];
+    for (let s = 0; s < NUM_V3_SLOTS; s++) {
+        v3Slots.push({ idx: s, heroId: 0, m3dHandle: null, danceId: -1, stopTimer: 0 });
+    }
+    function getV3Slot(heroId) {
+        for (let s = 0; s < NUM_V3_SLOTS; s++) {
+            if (v3Slots[s].heroId === heroId) return v3Slots[s];
+        }
+        return null;
+    }
+    function allocV3Slot(heroId) {
+        let existing = getV3Slot(heroId);
+        if (existing) return existing;
+        for (let s = 0; s < NUM_V3_SLOTS; s++) {
+            if (!v3Slots[s].heroId) {
+                v3Slots[s].heroId = heroId;
+                return v3Slots[s];
+            }
+        }
+        // Evict slot 0 if >4 simultaneous remote dancers
+        const ev = v3Slots[0];
+        if (ev.heroId && states[ev.heroId]) releaseV3Slot(ev.heroId, "evict");
+        ev.heroId = heroId;
+        return ev;
+    }
+    function fireSlotCmd(slotIdx, cmd) {
+        try {
+            const h = PlayUISoundEvent("Encore.S" + slotIdx + "." + cmd);
+            $.Schedule(BRIEF_STOP_S, () => { try { if (h != null) StopUISoundEvent(h); } catch (_) {} });
+        } catch (e) {
+            log("Slot " + slotIdx + " cmd " + cmd + " failed " + e);
+        }
+    }
+    function captureLocalEnt() {
+        try {
+            if (typeof PlayLocalHeroSound === "function") {
+                const h = PlayLocalHeroSound("Encore.CaptureLocal");
+                $.Schedule(BRIEF_STOP_S, () => { try { if (h != null && typeof StopLocalHeroSound === "function") StopLocalHeroSound(h); } catch (_) {} });
+            }
+        } catch (_) {}
+    }
+    $.Schedule(0.5, captureLocalEnt);
+    function startV3Slot(heroId, state, danceId, allowSee, allowHear) {
+        captureLocalEnt();
+        const sl = allocV3Slot(heroId);
+        sl.stopTimer++;
+        const wantMute = !allowHear;
+        fireBrief(heroId, state, wantMute ? "amute" : "aunmute");
+        fireBrief(heroId, state, "audio_" + danceId);
+        fireSlotCmd(sl.idx, allowSee ? "on" : "audio_only");
+        if (sl.m3dHandle == null || sl.danceId !== danceId) {
+            if (sl.m3dHandle != null) {
+                stopSound(heroId, sl.m3dHandle);
+                sl.m3dHandle = null;
+            }
+            sl.danceId = danceId;
+            // Brief 1-frame delay so encore_r{hero}_audio_track opvar lands before track_1 index read
+            const tok = sl.stopTimer;
+            $.Schedule(0.03, () => {
+                if (closed || sl.heroId !== heroId || sl.stopTimer !== tok) return;
+                try {
+                    sl.m3dHandle = PlayUISoundEvent("Encore.S" + sl.idx + ".R" + heroId + ".M3D");
+                    log("V3 slot " + sl.idx + " started Encore.S" + sl.idx + ".R" + heroId + ".M3D dance=" + danceId + " see=" + allowSee + " hear=" + allowHear + " h=" + sl.m3dHandle);
+                } catch (e) {
+                    log("V3 slot M3D start failed " + e);
+                }
+            });
+        }
+    }
+    function releaseV3Slot(heroId, reason) {
+        const sl = getV3Slot(heroId);
+        if (!sl) return;
+        const tok = ++sl.stopTimer;
+        const st = states[heroId];
+        if (st) fireBrief(heroId, st, "amute");
+        fireSlotCmd(sl.idx, "hideoff");
+        log("V3 slot " + sl.idx + " hideoff hero=" + heroId + " reason=" + reason);
+        // Keep M3D alive silently for 0.36s so (x,y,z) keeps tracking during 0xFFFFFF white restore!
+        $.Schedule(RELEASE_DELAY_S, () => {
+            if (sl.stopTimer !== tok) return;
+            if (sl.m3dHandle != null) {
+                stopSound(heroId, sl.m3dHandle);
+                sl.m3dHandle = null;
+            }
+            fireSlotCmd(sl.idx, "release");
+            sl.heroId = 0;
+            sl.danceId = -1;
+            log("V3 slot " + sl.idx + " released hero=" + heroId);
+        });
+    }
+
     function getState(heroId) {
         return Number.isInteger(heroId) && heroId > 0 ? (states[heroId] || null) : null;
     }
@@ -471,45 +675,19 @@ const rosterPlayback = (function () {
         state.audioActive = -1;
         state.audioMuted = false;
         log("Roster hero " + heroId + " audio stop " + reason);
-        fireBrief(heroId, state, "audio_off");
+        if (!state.activeToken) releaseV3Slot(heroId, reason);
     }
 
-    // Smooth non-restarting remote 3D audio: keeps particle alive across mute/unmute!
-    function syncAudio(heroId, state, danceId, allowHear) {
+    // Pure-VPK v3: M3D soundevent is driven directly by v3Slots (keeps tracking across mute/unmute!)
+    function syncAudio(heroId, state, danceId, allowHear, allowSee) {
         if (danceId < 0) {
             stopAudio(heroId, state, "stop");
             return;
         }
         const wantMute = !allowHear;
-        if (state.audioActive === danceId) {
-            if (state.audioMuted !== wantMute) {
-                state.audioMuted = wantMute;
-                fireBrief(heroId, state, wantMute ? "amute" : "aunmute");
-            }
-            return;
-        }
-        if (state.pendingAudio && state.pendingAudio.danceId === danceId) {
-            state.pendingAudio.wantMute = wantMute;
-            return;
-        }
-        state.pendingAudio = {danceId, wantMute};
-        const hadPrev = state.audioActive >= 0;
-        const atok = ++state.audioTicket;
-        if (hadPrev) {
-            state.audioActive = -1;
-            fireBrief(heroId, state, "audio_off");
-        }
-        function startAud() {
-            if (closed || !current() || atok !== state.audioTicket) return;
-            const wantMute = state.pendingAudio.wantMute;
-            state.pendingAudio = null;
-            state.audioActive = danceId;
-            state.audioMuted = wantMute;
-            fireBrief(heroId, state, wantMute ? "amute" : "aunmute");
-            fireBrief(heroId, state, "audio_" + danceId);
-        }
-        if (hadPrev) $.Schedule(AUDIO_SWITCH_S, startAud);
-        else startAud();
+        state.audioActive = danceId;
+        state.audioMuted = wantMute;
+        startV3Slot(heroId, state, danceId, !!allowSee, allowHear);
     }
 
     function scheduleClearVisuals(heroId, state, token, reason) {
@@ -518,20 +696,7 @@ const rosterPlayback = (function () {
         state.touched = false;
         state.busy = Date.now() + BUSY_COOLDOWN_MS;
         log("Roster hero " + heroId + " stop " + reason + " cycle " + token);
-        const idle = () => state.generation === token && state.activeToken === 0 && ownsCycle(heroId, token);
-        fireBrief(heroId, state, "hide_off");
-        $.Schedule(HIDE_RETRY_S, () => {
-            if (!idle()) return;
-            fireBrief(heroId, state, "hide_off");
-            $.Schedule(RELEASE_DELAY_S, () => {
-                if (!idle()) return;
-                fireBrief(heroId, state, "release");
-                $.Schedule(RELEASE_RETRY_S, () => {
-                    if (!idle()) return;
-                    fireBrief(heroId, state, "release");
-                });
-            });
-        });
+        if (reason !== "switch") releaseV3Slot(heroId, reason);
     }
 
     // Runs on a LIVE respawned hero (or Force stop all) to actively overwrite 0x03fe01 -> 0xffffff!
@@ -543,20 +708,7 @@ const rosterPlayback = (function () {
         state.touched = false;
         state.needsRestore = false;
         log("Roster hero " + heroId + " restore_white (" + reason + ") cycle " + tok);
-        const idle = () => state.generation === tok && state.activeToken === 0 && ownsCycle(heroId, tok);
-        fireBrief(heroId, state, "restore_white");
-        $.Schedule(0.25, () => {
-            if (!idle()) return;
-            fireBrief(heroId, state, "restore_white");
-            $.Schedule(0.32, () => {
-                if (!idle()) return;
-                fireBrief(heroId, state, "release");
-                $.Schedule(0.20, () => {
-                    if (!idle()) return;
-                    fireBrief(heroId, state, "release");
-                });
-            });
-        });
+        releaseV3Slot(heroId, reason);
     }
 
     function cancelVisual(heroId, state, reason, forceClear) {
@@ -577,6 +729,7 @@ const rosterPlayback = (function () {
         const wasVisual = !!(state.activeToken || state.touched || state.pending);
         if ((reason === "dead" || reason === "clear" || reason === "target-lost") && wasVisual) {
             state.needsRestore = true;
+            wakeMonitor();
         }
         const forceClear = reason === "dead" || reason === "target-lost" || reason === "clear" || reason === "remote-stop";
         state.lastDance = -1;
@@ -587,6 +740,7 @@ const rosterPlayback = (function () {
     }
 
     function forceStopAll() {
+        wakeMonitor();
         if (closed || !current()) return;
         const roster = scanRoster();
         for (let i = 0; i < trackedIds.length; i++) {
@@ -607,6 +761,10 @@ const rosterPlayback = (function () {
                 state.needsRestore = true;
                 cancelVisual(id, state, "force-stop-all", true);
             }
+        }
+        for (let s = 0; s < NUM_V3_SLOTS; s++) {
+            if (v3Slots[s].heroId) releaseV3Slot(v3Slots[s].heroId, "force-stop-all");
+            else fireSlotCmd(s, "release");
         }
         log("Force stop all executed");
     }
@@ -674,7 +832,7 @@ const rosterPlayback = (function () {
     function scanRoster() {
         try {
             if (!valid(hud) || !valid(host)) return null;
-            const top = hud.FindChildTraverse("TopBar");
+            const top = getTopBar();
             if (!valid(top)) return null;
             let hideout = false;
             const anchors = [top, host];
@@ -703,7 +861,7 @@ const rosterPlayback = (function () {
                     if (rowIds[row.id]) return null;
                     rowIds[row.id] = true;
                 }
-                const badge = row.FindChildTraverse("HeroBadge");
+                const badge = getRowHeroBadge(row);
                 const id = valid(badge) ? Number(badge.heroid) : 0;
                 if (!Number.isInteger(id) || id <= 0) {
                     unknown++;
@@ -766,6 +924,7 @@ const rosterPlayback = (function () {
         const allowSee = playback.allowDance;
         state.panel = row.panel;
         state.lastDance = danceId;
+        wakeMonitor();
         state.lastMask = peerMask;
         state.lastUntil = until;
         state.lastEnemy = row.enemy;
@@ -773,7 +932,7 @@ const rosterPlayback = (function () {
 
         if (!playback.keepAudioRunning && muted && muted.dance && muted.music)
             stopAudio(heroId, state, "player-mute");
-        else syncAudio(heroId, state, danceId, allowSee && !playback.silentMute);
+        else syncAudio(heroId, state, danceId, allowSee && !playback.silentMute, allowSee);
 
         if (!allowSee) {
             cancelVisual(heroId, state, "policy-hide", false);
@@ -811,17 +970,7 @@ const rosterPlayback = (function () {
             state.panel = cur.panel;
             state.startedAt = now;
             state.activeToken = cycle;
-            const handle = signal(heroId, state, "remote_" + danceId);
-            if (handle == null) {
-                cancelVisual(heroId, state, "start-failed", true);
-                return;
-            }
-            $.Schedule(PULSE_OFF_S, () => {
-                stopSound(heroId, handle);
-                if (cycle === state.activeToken && ownsCycle(heroId, cycle)) {
-                    fireBrief(heroId, state, "pulse_off");
-                }
-            });
+            startV3Slot(heroId, state, danceId, true, !state.audioMuted);
         }
         begin();
     }
@@ -919,7 +1068,15 @@ const rosterPlayback = (function () {
         }
     }
 
+    let monitorScheduled = false;
+    function wakeMonitor() {
+        if (closed || monitorScheduled) return;
+        monitorScheduled = true;
+        $.Schedule(MONITOR_ACTIVE_S, monitor);
+    }
+
     function monitor() {
+        monitorScheduled = false;
         if (closed) return;
         if (!current()) {
             close();
@@ -964,11 +1121,13 @@ const rosterPlayback = (function () {
                 }
             }
         }
-        $.Schedule(live ? MONITOR_ACTIVE_S : MONITOR_IDLE_S, monitor);
+        if (live) {
+            monitorScheduled = true;
+            $.Schedule(MONITOR_ACTIVE_S, monitor);
+        }
     }
 
     $.Schedule(0.15, () => applyRemoteVolume(policy.remoteVolume));
-    $.Schedule(MONITOR_ACTIVE_S, monitor);
     return { receive, clear, close, reset, forceStopAll, policy, isEnemyRow, applyRemoteVolume, applyLocalVolume, reapplyPolicy };
 })();
 
@@ -1006,7 +1165,7 @@ const pair=(function(){
         const players=!removeAll && !closed && valid(mutePanel) && mutePanel.visible ? [] : null;
         const roles=players && Object.create(peerRoles);
         let localKey="";
-        const top=hud.FindChildTraverse("TopBar");
+        const top=getTopBar();
         if(!valid(top)){
             if(players)renderMuteRows([]);
             return;
@@ -1033,7 +1192,7 @@ const pair=(function(){
                 if(valid(tag))tag.DeleteAsync(0);
                 continue;
             }
-            const badge=row.FindChildTraverse("HeroBadge");
+            const badge=getRowHeroBadge(row);
             const id=valid(badge)?Number(badge.heroid):0;
             const isLocal=row.BHasClass("LocalPlayer");
             const name=rowPlayerName(row);
@@ -1168,7 +1327,7 @@ const pair=(function(){
     }
 
     function scanRoom(){
-        const top=hud.FindChildTraverse("TopBar");
+        const top=getTopBar();
         if(!valid(top))return null;
         let hideout=false;
         for(const node of [top,host]){
@@ -1187,7 +1346,7 @@ const pair=(function(){
                 for(let i=0;i<ch.length;i++)stack.push(ch[i]);
                 continue;
             }
-            const badge=row.FindChildTraverse("HeroBadge");
+            const badge=getRowHeroBadge(row);
             const id=valid(badge)?Number(badge.heroid):0;
             if(!Number.isInteger(id)||id<=0)return null;
             const isLocal=row.BHasClass("LocalPlayer");
@@ -1367,6 +1526,7 @@ const pair=(function(){
         sentTo="";
         dance=-1;
         command=1;
+        try { if (typeof PlayLocalHeroSound === "function") { const ch = PlayLocalHeroSound("Encore.CaptureLocal"); $.Schedule(0.18, () => { try { if (ch != null && typeof StopLocalHeroSound === "function") StopLocalHeroSound(ch); } catch (_) {} }); } } catch (_) {}
         log("Relay join room="+t.room.slice(0,10)+" mode="+(t.hideout?"hideout":"match")+" humans="+t.humans+" hero="+t.mine);
         status("Connecting","connecting");
         emit();
@@ -1403,8 +1563,13 @@ const pair=(function(){
                 send(playing,t);
             }
             refreshRosterBadges(t);
+            const nextCheck = !t ? 0.50
+                : (t.hideout || playing >= 0 || !heard || !valid(panel)) ? 0.25
+                : 0.50;
+            $.Schedule(nextCheck,check);
+            return;
         }catch(e){fail("Relay unavailable",8000);}
-        $.Schedule(.25,check);
+        $.Schedule(.50,check);
     }
     $.Schedule(.25,check);
     return {send,close,syncPolicy,refreshBadge:emitBadge,playerMute,refreshMutes:()=>syncTopBarBadges(false)};
@@ -2124,7 +2289,7 @@ if (choice >= 0) {
         let stopKey = "";
         let editingBind = "menu"
         let prefsReady = false, offline = false, prefsPanel = null, pending = null;
-        let revision = 0, volumeEdited = false, moveEdited = false, refreshVolume = null;
+        let revision = 0, volumeEdited = false, remoteVolumeEdited = false, moveEdited = false, refreshVolume = null, refreshRemoteVolume = null;
         const registered = {};
         let ignoreShortcutUntil = 0;
         const lastShortcutAt = { random: 0, replay: 0, stop: 0 };
@@ -2181,7 +2346,7 @@ if (choice >= 0) {
                 bindGameplayShortcut("stop", "", old);
             }
         }
-        const settingsURL = "https://devvenheimer.github.io/DeadlockEncore/settings.html?shortcuts=3";
+        const settingsURL = "https://devvenheimer.github.io/DeadlockEncore/settings.html?shortcuts=4";
         function listenForKey(key) {
             if (!key || registered[key]) return;
             try {
@@ -2200,7 +2365,7 @@ if (choice >= 0) {
          function keyTaken(key) {
     return key === menuKey || key === randomKey || key === replayKey || key === stopKey;
 }
-        function prefs() { return {key:menuKey,volume:musicLevel,move:allowMove,random:randomKey,replay:replayKey,stop:stopKey}; }
+        function prefs() { return {key:menuKey,volume:musicLevel,move:allowMove,random:randomKey,replay:replayKey,stop:stopKey,remoteVolume:rosterPlayback.policy.remoteVolume}; }
         function validPrefs(p) {
             return p && menuKeys.indexOf(p.key)>=0 && typeof p.move==="boolean"
                 && typeof p.volume==="number" && p.volume>=0 && p.volume<=100 && p.volume%5===0;
@@ -2258,6 +2423,11 @@ if (choice >= 0) {
                         if (refreshVolume) refreshVolume();
                         if (playing>=0 && musicLevel>0 && music===null) soundtrack();
                     }
+                    if (!remoteVolumeEdited && typeof p.remoteVolume==="number" && p.remoteVolume>=0 && p.remoteVolume<=100 && p.remoteVolume%5===0 && rosterPlayback.policy.remoteVolume!==p.remoteVolume) {
+                        rosterPlayback.applyRemoteVolume(p.remoteVolume);
+                        rosterPlayback.reapplyPolicy();
+                        if (refreshRemoteVolume) refreshRemoteVolume();
+                    }
                 }
                 if (hint.text.indexOf("   /   DEADLOCK ENCORE")>=0) hint.text=menuKey+"   /   DEADLOCK ENCORE";
                 if (p===null && response.fresh===true) {
@@ -2265,7 +2435,7 @@ if (choice >= 0) {
                     command('bind M "cl_hud_telemetry_net_quality_graph_show 2"');
                     log("First setup bound M");
                     requestPrefs(true);
-                } else if (volumeEdited || moveEdited || (p && reservedKey(p.key))) saveSoon();
+                } else if (volumeEdited || remoteVolumeEdited || moveEdited || (p && reservedKey(p.key))) saveSoon();
                 log("Settings loaded");
             }
             // Release the browser between saves. A new panel reuses localStorage.
@@ -2774,6 +2944,8 @@ if (choice >= 0) {
             rAmount.text = v + "%";
             if (syncRemoteSlider && (initial || restore)) syncRemoteSlider(v);
             if (initial || restore) return;
+            remoteVolumeEdited = true;
+            saveSoon();
             disarmStopAll();
             log("Others' Music " + v + "%");
             rosterPlayback.applyRemoteVolume(v);
@@ -2784,7 +2956,8 @@ if (choice >= 0) {
             rosterPlayback.policy.remoteVolume,
             (v) => setRemoteVol(v, false)
         );
-        setRemoteVol(rosterPlayback.policy.remoteVolume, true);
+        refreshRemoteVolume = () => setRemoteVol(rosterPlayback.policy.remoteVolume, true);
+        refreshRemoteVolume();
 
         // 4 Audience / Privacy toggle rows: [Teammates (blue)] [Enemies (red)]
 
@@ -3165,7 +3338,7 @@ if (choice >= 0) {
                 log("input: "+e);
                 try { hide(); stop(); } catch (_) {}
             }
-            $.Schedule(playing < 0 && !wheel.visible ? 0.025 : 0.016,update);
+            $.Schedule(playing < 0 && !wheel.visible ? 0.040 : 0.016,update);
         }
         log("HUD ready, mouse wheel enabled / short-lived scene test");
         update();

@@ -35,9 +35,10 @@ The HUD loads a browser bridge at `https://relay.243521.xyz/bridge` when it dete
 - **Room and player identifiers.** The HUD builds a room identifier locally from the sorted human roster. It uses names when available and includes hero IDs for matches or as a fallback. It sends a hash of the room key, your hero ID and a short hash of your display name when available.
 - **Playback.** Your HUD chooses which Encore players to send each dance to. It sends the relay their hero IDs and name hashes when available, along with a dance-only or dance-with-music choice for each recipient. Updates include an emote ID or stop signal, a sequence number and the remaining time for single-play emotes. Each PC uses its own installed animations and audio.
 - **Local controls.** Your mute list and volume levels stay local. The relay connection exposes ordinary network metadata, including your IP address, to the network services handling it. The [settings helper](HELP.md#where-are-my-settings) loads separately from GitHub Pages.
+- **Launch version check.** Once per game launch, the HUD requests `https://relay.243521.xyz/version?v=2.1.0` to check if a newer release is available, then immediately closes that panel. It does not re-check during matches or Hideout transitions.
 
 Your team settings stay on your PC. The relay forwards the dance ID only to the selected players. If you stop sharing with someone mid-dance, they receive a stop signal. Someone who receives a silent dance still knows its ID and could play the matching music locally with a modified client.
 
-With **Who sees my dances** off for both groups, your HUD sends no active dance ID. You still join the room and can appear on the top bar. To avoid connecting to the relay, use the [single-player build](https://github.com/devvenheimer/DeadlockEncore/tree/main) or remove the multiplayer VPK.
+With **Who sees my dances** off for both groups, your HUD sends no active dance ID. You still join the room and can appear on the top bar. To avoid connecting to the relay, use the [single-player build](https://github.com/devvenheimer/DeadlockEncore/tree/singleplayer) or remove the multiplayer VPK.
 
 [Back to the wheel](../README.md) · [Troubleshooting](HELP.md) · [Development and tests](BUILDING.md)

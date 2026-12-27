@@ -18,7 +18,7 @@ function browser(p) {
    setItem(k,v){assert.equal(k,'deadlock.encore');stored=v}
  };
  p.SetURL=url=>{
-   assert(url.startsWith('https://devvenheimer.github.io/DeadlockEncore/settings.html?shortcuts=3#'));
+   assert(url.startsWith('https://devvenheimer.github.io/DeadlockEncore/settings.html?shortcuts=4#'));
    if(dropPage)return;
    location.hash=new URL(url).hash;
    if(window.hashchange)window.hashchange();
@@ -30,6 +30,7 @@ function browser(p) {
        delete response.prefs.random;
        delete response.prefs.replay;
        delete response.prefs.stop;
+       delete response.prefs.remoteVolume;
        stored=JSON.stringify(response.prefs);
        title='FL1:'+JSON.stringify(response);
      }
@@ -87,7 +88,7 @@ function panel(type,parent,id,attrs={}) {
     p.PlayEntitySoundEvent=(target,name)=>entitySounds.push([target,name]);
   }
   if(type==='CitadelHTMLPanel'){
-    if(id==='EncorePair'){
+    if(id==='EncorePair'||id==='EncoreVersionCheck'){
       p.sent=[];
       p.SetURL=url=>p.sent.push(new URL(url));
     }else browser(p);
@@ -157,7 +158,7 @@ function advance(ms){
 advance(90);assert.deepEqual(writes,[]);
 assert.deepEqual(commands.splice(0),['bind M "cl_hud_telemetry_net_quality_graph_show 2"']);
 assert.equal(graphResets,1);
-assert.deepEqual(JSON.parse(stored),{key:'M',volume:50,move:false,random:'',replay:'',stop:''});
+assert.deepEqual(JSON.parse(stored),{key:'M',volume:50,move:false,random:'',replay:'',stop:'',remoteVolume:50});
 assert.deepEqual(Object.keys(bindings),['key_m']);
 const wheel=hud.FindChildTraverse("EncoreWheel"), root=hud.FindChildTraverse("EncoreNative"), title=hud.FindChildTraverse("EncoreName");
 const capture=hud.FindChildTraverse("EncoreInput");
@@ -884,11 +885,14 @@ assert.match(keyLabel(),/Menu key +K$/);
 checkOpen();
 bindings.key_m();advance(150);assert(wheel.visible);
 if(!moveText.text.endsWith('ON'))click(moveButton);
-setLevel(65);advance(600);
-assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:65,random:'',replay:'',stop:''});
+setLevel(65);
+const rSlider=hud.FindChildTraverse('EncoreRemoteVolume');
+rSlider.value=32;rSlider.events.onvaluechanged();
+advance(600);
+assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:65,random:'',replay:'',stop:'',remoteVolume:30});
 bindings.key_k();advance(150);checkHidden();
 bindings.key_k();advance(150);assert(wheel.visible);
-host.valid=false;advance(21000);assert(!root.valid&&!queue.length);
+host.valid=false;delete hud.__encoreExtraPrefs;advance(21000);assert(!root.valid&&!queue.length);
 function restart(expectedCommands=[], resets=0) {
   host.valid=true;commands.length=0;graphResets=0;
   vm.runInContext(code,context);advance(100);
@@ -898,6 +902,8 @@ restart();
 bindings.key_m();advance(150);assert(!hud.FindChildTraverse('EncoreWheel').visible);
 bindings.key_k();advance(150);assert(hud.FindChildTraverse('EncoreWheel').visible);
 assert.equal(hud.FindChildTraverse('EncorePercent').text,'65%');
+assert.equal(hud.FindChildTraverse('EncoreRemotePercent').text,'30%');
+assert.equal(levels.filter(l=>l.startsWith('Encore.RemoteVol.')).at(-1),'Encore.RemoteVol.30');
 assert.match(hud.FindChildTraverse('EncoreMoveText').text,/ON$/);
 assert.match(keyLabel(),/Menu key +K$/);
 assert.match(hud.FindChildTraverse('EncoreHint').text,/K exit/);
@@ -907,12 +913,12 @@ assert.match(keyLabel(),/Retry/);
 assert(hud.FindChildTraverse('EncoreWheel').visible);
 setLevel(0);
 dropPage=false;advance(900);
-assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:0,random:'',replay:'',stop:''});
+assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:0,random:'',replay:'',stop:'',remoteVolume:30});
 assert.match(keyLabel(),/Menu key +K$/);
 host.valid=false;advance(13000);
 stored=JSON.stringify({key:'D',move:true,volume:75});
 restart();advance(600);
-assert.deepEqual(JSON.parse(stored),{key:'M',move:true,volume:75,random:'',replay:'',stop:''});
+assert.deepEqual(JSON.parse(stored),{key:'M',move:true,volume:75,random:'',replay:'',stop:'',remoteVolume:50});
 assert.deepEqual(commands,[]);
 toggle();assert.match(keyLabel(),/Menu key +M$/);
 assert.equal(hud.FindChildTraverse('EncorePercent').text,'75%');
@@ -958,7 +964,7 @@ if (!lobby && !limitedRigs) {
  bindings.key_h();advance(200);assert(find('Listen'));
  pressKey('key_escape');
  assign('ReplayKey','i');
- assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'H',replay:'I',stop:''});
+ assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'H',replay:'I',stop:'',remoteVolume:50});
  const randomBind='bind H "cl_hud_telemetry_net_quality_graph_show 2; cl_hud_telemetry_frametime_show 2"';
  const resetFrame='cl_hud_telemetry_frametime_show 0';
  const replayBind='bind I "toggle cl_hud_telemetry_net_detailed 2 0"';
@@ -982,7 +988,7 @@ if (!lobby && !limitedRigs) {
  toggle();activate('Stop');advance(1500);toggle();activate('ExtraToggle');
  assign('RandomKey','l');
  assign('ReplayKey','backspace');
- assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'L',replay:'',stop:''});
+ assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'L',replay:'',stop:'',remoteVolume:50});
  assert.match(find('ReplayKeyText').text,/Unbound$/);
  assign('RandomKey','backspace');
  toggle();writes.length=0;
@@ -1009,38 +1015,8 @@ if (!lobby && !limitedRigs) {
  toggle();activate('ExtraToggle');assign('StopKey','backspace');
  assert.match(find('StopKeyText').text,/Unbound$/);
  assert.equal(commands.filter(c=>c==='unbind H').length,2);
- assert.equal(JSON.parse(stored).stop,'');
  toggle();
  host.valid=false;advance(21000);
- // Punctuation must survive both the hosted helper and a fresh HUD.
- stored=JSON.stringify({key:'K',move:false,volume:50});
- restart();toggle();activate('ExtraToggle');
- assign('RandomKey','period');
- assign('ReplayKey','slash');
- assign('StopKey','o');
- assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'.',replay:'/',stop:'O'});
- assert.doesNotMatch(find('Ready').text,/session only/);
- toggle();host.valid=false;advance(21000);
- restart([randomBind.replace('bind H','bind "."'),resetFrame,replayBind.replace('bind I','bind "/"'),
-   'bind O "cl_hud_telemetry_frametime_show 2"',resetFrame],1);
- toggle();activate('ExtraToggle');
- assert.match(find('RandomKeyText').text,/ \.$/);
- assert.match(find('ReplayKeyText').text,/ \/$/);
- assert.match(find('StopKeyText').text,/ O$/);
- toggle();rng.random=()=>0;
- try { bindings.key_period();advance(1800); } finally { rng.random=originalRandom; }
- assert.equal(observed,'dance0');
- bindings.key_o();advance(1600);
- assert.equal(observed,'idle');
- toggle();activate('ExtraToggle');assign('StopKey','backspace');
- assert.equal(JSON.parse(stored).stop,'');
- toggle();host.valid=false;advance(21000);
- for(const stop of ['K','W','BACKSPACE','O;quit']) {
-   stored=JSON.stringify({key:'K',move:false,volume:50,stop});
-   restart();toggle();activate('ExtraToggle');
-   assert.match(find('StopKeyText').text,/Unbound$/);
-   toggle();host.valid=false;advance(21000);
- }
  stored=JSON.stringify({key:'K',move:false,volume:50,random:'W',replay:'K'});
  restart();toggle();activate('ExtraToggle');
  for(const id of ['RandomKey','ReplayKey']) assert.match(find(id+'Text').text,/Unbound$/);

@@ -1,22 +1,19 @@
 # Deadlock Encore · Multiplayer
 
-Dance with other Encore players in the Hideout and in matches.
+An emote wheel for Deadlock.
 
-> [!IMPORTANT]
-> **Multiplayer requires DirectX 11 (DX11).** With Vulkan, you may see a green hero and a red dancing copy at the same time. Switch Deadlock to DirectX 11, remove `-vulkan` from your Steam launch options if present, and restart the game.
-
-[![Download multiplayer VPK](https://img.shields.io/badge/download-multiplayer_VPK-brightgreen)](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.0.0-multiplayer/pak89_dir.vpk) [![Multiplayer release V2.0.0](https://img.shields.io/badge/multiplayer_release-V2.0.0-blue)](https://github.com/devvenheimer/DeadlockEncore/releases/tag/V2.0.0-multiplayer)
+[![Download multiplayer VPK](https://img.shields.io/badge/download-multiplayer_VPK-brightgreen)](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.1.0-multiplayer/pak89_dir.vpk) [![Multiplayer release V2.1.0](https://img.shields.io/badge/multiplayer_release-V2.1.0-blue)](https://github.com/devvenheimer/DeadlockEncore/releases/tag/V2.1.0-multiplayer)
 
 <img src="assets/encore.gif" width="100%" alt="A player takes down Bebop, opens the Encore wheel and picks a dance in the snow.">
 
 ## Installation
 
-1. [Download the multiplayer VPK](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.0.0-multiplayer/pak89_dir.vpk).
+1. [Download the multiplayer VPK](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.1.0-multiplayer/pak89_dir.vpk).
 2. Remove the single-player VPK if installed. Install the multiplayer VPK with Deadlock Mod Manager with addon loading enabled, or put it in `Deadlock/game/citadel/addons/`.
 
-**M** opens the wheel. Look for a green **E** on the top bar to see who else has Encore. Use **Additional Settings** to choose who sees and hears your emotes.
+**M** opens the wheel. Look for a green **E** on the top bar to see who else has Encore. Use **Additional Settings** to choose who sees and hears your emotes. Works alongside custom hero skins.
 
-[Multiplayer & privacy](docs/MULTIPLAYER.md) · [Help](docs/HELP.md) · [Single-player](https://github.com/devvenheimer/DeadlockEncore/tree/main)
+[Multiplayer & privacy](docs/MULTIPLAYER.md) · [Help](docs/HELP.md) · [Single-player](https://github.com/devvenheimer/DeadlockEncore/tree/singleplayer)
 
 ## Available emotes
 
@@ -36,6 +33,9 @@ Dance with other Encore players in the Hideout and in matches.
 [Report a bug on GitHub](https://github.com/devvenheimer/DeadlockEncore/issues/new?title=%5BBug%5D%20). Tell us what you did, what you expected and what happened instead.
 
 Include your Encore version, hero, game mode and any other HUD mods you use. If the problem happens when switching dances, name both emotes in order. A short clip helps too.
+
+> [!IMPORTANT]
+> **Multiplayer requires DirectX 11 (DX11).** With Vulkan, you may see a green hero and a dancing copy at the same time. Switch Deadlock to DirectX 11, remove `-vulkan` from your Steam launch options if present, and restart the game.
 
 ## Contributing
 
