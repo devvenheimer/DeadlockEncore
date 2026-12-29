@@ -2,13 +2,13 @@
 
 An emote wheel for Deadlock.
 
-[![Download multiplayer VPK](https://img.shields.io/badge/download-multiplayer_VPK-brightgreen)](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.1.0-multiplayer/pak89_dir.vpk) [![Multiplayer release V2.1.0](https://img.shields.io/badge/multiplayer_release-V2.1.0-blue)](https://github.com/devvenheimer/DeadlockEncore/releases/tag/V2.1.0-multiplayer)
+[![Download multiplayer VPK](https://img.shields.io/badge/download-multiplayer_VPK-brightgreen)](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.2.0-multiplayer/pak89_dir.vpk) [![Multiplayer release V2.2.0](https://img.shields.io/badge/multiplayer_release-V2.2.0-blue)](https://github.com/devvenheimer/DeadlockEncore/releases/tag/V2.2.0-multiplayer)
 
 <img src="assets/encore.gif" width="100%" alt="A player takes down Bebop, opens the Encore wheel and picks a dance in the snow.">
 
 ## Installation
 
-1. [Download the multiplayer VPK](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.1.0-multiplayer/pak89_dir.vpk).
+1. [Download the multiplayer VPK](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.2.0-multiplayer/pak89_dir.vpk).
 2. Remove the single-player VPK if installed. Install the multiplayer VPK with Deadlock Mod Manager with addon loading enabled, or put it in `Deadlock/game/citadel/addons/`.
 
 **M** opens the wheel. Look for a green **E** on the top bar to see who else has Encore. Use **Additional Settings** to choose who sees and hears your emotes. Works alongside custom hero skins.
@@ -17,16 +17,16 @@ An emote wheel for Deadlock.
 
 ## Available emotes
 
-| Page 1 | Page 2 | Page 3 |
-| --- | --- | --- |
-| [Orange Justice](emotes/orange-justice) | [Groove Jam](emotes/groove-jam) | [Popular Vibe](emotes/popular-vibe) |
-| [Boogie Down](emotes/boogie-down) | [Pop Lock](emotes/pop-lock) | [I'm A Mystery](emotes/im-a-mystery) |
-| [Take the L](emotes/take-the-l) | [Zany](emotes/zany) | [Billy Bounce](emotes/billy-bounce) |
-| [Infinite Dab](emotes/infinite-dab) | [Reanimated](emotes/reanimated) | [Lunar Party](emotes/lunar-party) |
-| [Dance Moves](emotes/dance-moves) | [Boneless](emotes/boneless) | [Get Griddy](emotes/get-griddy) |
-| [Wiggle](emotes/wiggle) | [Freestylin'](emotes/freestylin) | [Scenario](emotes/scenario) |
-| [Squat Kick](emotes/squat-kick) | [Tidy](emotes/tidy) | [Rollie](emotes/rollie) |
-| [Breakin'](emotes/breakin) | [Showstopper](emotes/showstopper) | [Out West](emotes/out-west) |
+| Page 1 | Page 2 | Page 3 | Page 4 |
+| --- | --- | --- | --- |
+| [Orange Justice](emotes/orange-justice) | [Groove Jam](emotes/groove-jam) | [Popular Vibe](emotes/popular-vibe) | [Gangnam Style](emotes/gangnam-style) |
+| [True Heart](emotes/true-heart) | [Pop Lock](emotes/pop-lock) | [I'm A Mystery](emotes/im-a-mystery) | [Hips Don't Lie](emotes/hips-dont-lie) |
+| [Take the L](emotes/take-the-l) | [Zany](emotes/zany) | [Billy Bounce](emotes/billy-bounce) | [Go Mufasa](emotes/go-mufasa) |
+| [Infinite Dab](emotes/infinite-dab) | [Reanimated](emotes/reanimated) | [Lunar Party](emotes/lunar-party) | [Verve](emotes/verve) |
+| [Dance Moves](emotes/dance-moves) | [Boneless](emotes/boneless) | [Get Griddy](emotes/get-griddy) | [Smooth Moves](emotes/smooth-moves) |
+| [Wiggle](emotes/wiggle) | [Freestylin'](emotes/freestylin) | [Scenario](emotes/scenario) | [Pumpernickel](emotes/pumpernickel) |
+| [Squat Kick](emotes/squat-kick) | [Tidy](emotes/tidy) | [Rollie](emotes/rollie) | [Say So](emotes/say-so) |
+| [Breakin'](emotes/breakin) | [Showstopper](emotes/showstopper) | [Out West](emotes/out-west) | [Introducing](emotes/introducing) |
 
 ## Reporting issues
 

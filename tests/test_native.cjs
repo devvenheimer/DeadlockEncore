@@ -18,7 +18,7 @@ function browser(p) {
    setItem(k,v){assert.equal(k,'deadlock.encore');stored=v}
  };
  p.SetURL=url=>{
-   assert(url.startsWith('https://devvenheimer.github.io/DeadlockEncore/settings.html?shortcuts=4#'));
+   assert(url.startsWith('https://devvenheimer.github.io/DeadlockEncore/settings.html?shortcuts=5#'));
    if(dropPage)return;
    location.hash=new URL(url).hash;
    if(window.hashchange)window.hashchange();
@@ -31,6 +31,7 @@ function browser(p) {
        delete response.prefs.replay;
        delete response.prefs.stop;
        delete response.prefs.remoteVolume;
+       delete response.prefs.hideWeapons;
        stored=JSON.stringify(response.prefs);
        title='FL1:'+JSON.stringify(response);
      }
@@ -68,7 +69,7 @@ function panel(type,parent,id,attrs={}) {
     }
     p.SetAG2ControlParameterSymbol=function(target,key,value){
       calls.push([target,expectedTarget]);assert.equal(target,expectedTarget);assert.equal(key,lobby?'hero_action':'emote');
-      assert.match(value,/^footlights_(dance\d+|move\d+|stop|hold|lock|unlock)$/);
+      assert.match(value,/^footlights_(dance\d+|move\d+|wdance\d+|wmove\d+|stop|hold|lock|unlock|whide|whide_m|wshow)$/);
       assert(!this.hittest && !this.hittestchildren);
       if(!accepted) throw new Error('test unavailable');
       if(dropStop && value==='footlights_stop') return;
@@ -158,7 +159,7 @@ function advance(ms){
 advance(90);assert.deepEqual(writes,[]);
 assert.deepEqual(commands.splice(0),['bind M "cl_hud_telemetry_net_quality_graph_show 2"']);
 assert.equal(graphResets,1);
-assert.deepEqual(JSON.parse(stored),{key:'M',volume:50,move:false,random:'',replay:'',stop:'',remoteVolume:50});
+assert.deepEqual(JSON.parse(stored),{key:'M',volume:50,move:false,random:'',replay:'',stop:'',remoteVolume:50,hideWeapons:false});
 assert.deepEqual(Object.keys(bindings),['key_m']);
 const wheel=hud.FindChildTraverse("EncoreWheel"), root=hud.FindChildTraverse("EncoreNative"), title=hud.FindChildTraverse("EncoreName");
 const capture=hud.FindChildTraverse("EncoreInput");
@@ -169,7 +170,7 @@ assert.equal(wheel.visible,false);
 assert.equal(images.length,3);
 assert.equal(root.hittestchildren,false);
 const moves=['MoveForward','MoveRight','MoveBackwards','MoveLeft'];
-const names=['Orange Justice','Boogie Down','Take the L','Infinite Dab','Dance Moves','Wiggle','Squat Kick',"Breakin'"];
+const names=['Orange Justice','True Heart','Take the L','Infinite Dab','Dance Moves','Wiggle','Squat Kick',"Breakin'"];
 function press(...actions){
  Object.entries(keys).forEach(([a,p])=>p.classes=new Set(actions.includes(a)?['IsPressed']:[]));
 }
@@ -889,7 +890,7 @@ setLevel(65);
 const rSlider=hud.FindChildTraverse('EncoreRemoteVolume');
 rSlider.value=32;rSlider.events.onvaluechanged();
 advance(600);
-assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:65,random:'',replay:'',stop:'',remoteVolume:30});
+assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:65,random:'',replay:'',stop:'',remoteVolume:30,hideWeapons:false});
 bindings.key_k();advance(150);checkHidden();
 bindings.key_k();advance(150);assert(wheel.visible);
 host.valid=false;delete hud.__encoreExtraPrefs;advance(21000);assert(!root.valid&&!queue.length);
@@ -913,12 +914,12 @@ assert.match(keyLabel(),/Retry/);
 assert(hud.FindChildTraverse('EncoreWheel').visible);
 setLevel(0);
 dropPage=false;advance(900);
-assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:0,random:'',replay:'',stop:'',remoteVolume:30});
+assert.deepEqual(JSON.parse(stored),{key:'K',move:true,volume:0,random:'',replay:'',stop:'',remoteVolume:30,hideWeapons:false});
 assert.match(keyLabel(),/Menu key +K$/);
 host.valid=false;advance(13000);
 stored=JSON.stringify({key:'D',move:true,volume:75});
 restart();advance(600);
-assert.deepEqual(JSON.parse(stored),{key:'M',move:true,volume:75,random:'',replay:'',stop:'',remoteVolume:50});
+assert.deepEqual(JSON.parse(stored),{key:'M',move:true,volume:75,random:'',replay:'',stop:'',remoteVolume:50,hideWeapons:false});
 assert.deepEqual(commands,[]);
 toggle();assert.match(keyLabel(),/Menu key +M$/);
 assert.equal(hud.FindChildTraverse('EncorePercent').text,'75%');
@@ -964,7 +965,7 @@ if (!lobby && !limitedRigs) {
  bindings.key_h();advance(200);assert(find('Listen'));
  pressKey('key_escape');
  assign('ReplayKey','i');
- assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'H',replay:'I',stop:'',remoteVolume:50});
+ assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'H',replay:'I',stop:'',remoteVolume:50,hideWeapons:false});
  const randomBind='bind H "cl_hud_telemetry_net_quality_graph_show 2; cl_hud_telemetry_frametime_show 2"';
  const resetFrame='cl_hud_telemetry_frametime_show 0';
  const replayBind='bind I "toggle cl_hud_telemetry_net_detailed 2 0"';
@@ -988,7 +989,7 @@ if (!lobby && !limitedRigs) {
  toggle();activate('Stop');advance(1500);toggle();activate('ExtraToggle');
  assign('RandomKey','l');
  assign('ReplayKey','backspace');
- assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'L',replay:'',stop:'',remoteVolume:50});
+ assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50,random:'L',replay:'',stop:'',remoteVolume:50,hideWeapons:false});
  assert.match(find('ReplayKeyText').text,/Unbound$/);
  assign('RandomKey','backspace');
  toggle();writes.length=0;
@@ -1028,6 +1029,37 @@ if (!lobby && !limitedRigs) {
  assert.deepEqual(JSON.parse(stored),{key:'K',move:false,volume:50});
  legacyPage=false;
  toggle();host.valid=false;advance(21000);
+ {
+  stored=JSON.stringify({key:'M',move:false,volume:50,random:'',replay:'',stop:'',remoteVolume:50,hideWeapons:false});
+  restart();toggle();
+  assert.equal(find('HideWeaponsText').text,'Hide weapons   OFF');
+  activate('HideWeapons');
+  assert.equal(find('HideWeaponsText').text,'Hide weapons   ON');
+  advance(700);
+  assert.equal(JSON.parse(stored).hideWeapons,true);
+  writes.length=0;
+  const w0=elements.find(e=>e.valid && e.parent===find('Wheel') && e.style && e.style.backgroundColor==='#ffffff01');
+  w0.events.onmousedown();w0.events.onmouseup();advance(1600);
+  assert(writes.filter(w=>/^wdance\d+$/.test(w)).length>=20);
+  assert.equal(writes.at(-1),'hold');
+  toggle();writes.length=0;
+  activate('HideWeapons');advance(500);
+  assert.equal(find('HideWeaponsText').text,'Hide weapons   OFF');
+  assert.equal(writes.filter(w=>w==='wshow').length,1);
+  activate('Move');advance(300);
+  writes.length=0;
+  activate('HideWeapons');advance(500);
+  assert.equal(find('HideWeaponsText').text,'Hide weapons   ON');
+  assert.equal(writes.filter(w=>w==='whide_m').length,1);
+  writes.length=0;
+  w0.events.onmousedown();w0.events.onmouseup();advance(1900);
+  assert(writes.filter(w=>/^wmove\d+$/.test(w)).length>=20);
+  activate('Stop');advance(800);
+  host.valid=false;advance(21000);
+  restart();toggle();
+  assert.equal(find('HideWeaponsText').text,'Hide weapons   ON');
+  toggle();host.valid=false;advance(21000);
+ }
  console.log('Optional shortcuts passed assignment, conflicts, reload, gameplay, replay, clearing and stale key checks.');
 }
 

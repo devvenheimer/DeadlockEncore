@@ -215,8 +215,8 @@ function resolvePeerPlayback(globalSee, globalHear, muteEntry) {
     return { allowDance: allowDance, keepAudioRunning: keepAudioRunning, silentMute: silentMute };
 }
     const host = $.GetContextPanel();
-    const names = ["Orange Justice", "Boogie Down", "Take the L", "Infinite Dab", "Dance Moves", "Wiggle", "Squat Kick", "Breakin'", "Groove Jam", "Pop Lock", "Zany", "Reanimated", "Boneless", "Freestylin'", "Tidy", "Showstopper", "Popular Vibe", "I'm A Mystery", "Billy Bounce", "Lunar Party", "Get Griddy", "Scenario", "Rollie", "Out West"];
-    const recorded = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+    const names = ["Orange Justice", "True Heart", "Take the L", "Infinite Dab", "Dance Moves", "Wiggle", "Squat Kick", "Breakin'", "Groove Jam", "Pop Lock", "Zany", "Reanimated", "Boneless", "Freestylin'", "Tidy", "Showstopper", "Popular Vibe", "I'm A Mystery", "Billy Bounce", "Lunar Party", "Get Griddy", "Scenario", "Rollie", "Out West", "Gangnam Style", "Hips Don't Lie", "Go Mufasa", "Verve", "Smooth Moves", "Pumpernickel", "Say So", "Introducing"];
+    const recorded = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31];
     const playOnceMs = {"4": 8167, "7": 8567};
     const limitedRigs = /*LIMITS*/{};
     function valid(p) { try { return !!p && p.IsValid(); } catch (_) { return false; } }
@@ -312,7 +312,7 @@ function resolvePeerPlayback(globalSee, globalHear, muteEntry) {
         hint.style.verticalAlign = "center";
         hint.style.marginTop = "26%";
         let readyUntil = Date.now()+6000;
-        const ENCORE_VERSION = "2.1.0";
+        const ENCORE_VERSION = "2.2.0";
         const VERSION_URL = "https://relay.243521.xyz/version";
         function isNewerVersion(latest, cur) {
             const a = String(latest || "").split(".").map(Number);
@@ -1610,7 +1610,9 @@ const pair=(function(){
         const bindActions = {[BIND]:"menu", [BIND_RANDOM]:"random", [BIND_REPLAY]:"replay", [BIND_STOP]:"stop"};
 const RANDOM = -8
 const REPLAY = -9
+const HIDE_WEAPONS = -14
 let lastEmote = -1
+let hideWeapons = false;
         let start = 0, mouseDown = -1, preview = -1;
         let ownsCursor = false, releaseId = 0, finishing = false;
         let controller = null, sceneHost = null, sceneReady = false;
@@ -1844,6 +1846,34 @@ let lastEmote = -1
             else releaseController();
             if (wheel.visible) showPreview(-1);
         }
+        function danceSymbol(idx) {
+            return (hideWeapons ? (allowMove ? "wmove" : "wdance") : (allowMove ? "move" : "dance")) + idx;
+        }
+        function updateWeaponMode(forceShow) {
+            const ticket=++playbackId, target=selectedTarget;
+            if (!target || !ensureController()) {
+                if (forceShow) releaseController();
+                else stop();
+                return;
+            }
+            const deadline=Date.now()+1500;
+            const sym = (forceShow || !hideWeapons) ? "wshow" : (allowMove ? "whide_m" : "whide");
+            function apply() {
+                if (ticket!==playbackId || !current() || target!==selectedTarget) return;
+                if (!sceneReady && Date.now()<deadline) { $.Schedule(.025,apply); return; }
+                // One control write is enough for the additive weapon layer.
+                // Repeating the same symbol re-enters the looping state and
+                // resets the dance clock on every toggle.
+                const sent=writeChoice(sym);
+                if (sent===false) {
+                    if (forceShow) releaseController();
+                    else stop();
+                    return;
+                }
+                if (ticket===playbackId) releaseController(playing>=0);
+            }
+            apply();
+        }
         function updateMovementMode() {
             const ticket=++playbackId, target=selectedTarget;
             if (!target || !ensureController()) { stop(); return; }
@@ -1851,7 +1881,7 @@ let lastEmote = -1
             function apply() {
                 if (ticket!==playbackId || !current() || target!==selectedTarget) return;
                 if (!sceneReady && Date.now()<deadline) { $.Schedule(.025,apply); return; }
-                if (!writeChoice(allowMove ? "unlock" : "lock")) { stop(); return; }
+                if (!writeChoice(hideWeapons ? danceSymbol(playing) : (allowMove ? "unlock" : "lock"))) { stop(); return; }
                 $.Schedule(.08,()=>{
                     if (ticket===playbackId && playing>=0) releaseController(true);
                 });
@@ -2057,7 +2087,7 @@ if (attempts > 50){
                         log("Selector gap "+gap+"ms on "+names[i]+" after "+attempts+" writes");
                         fastUntil=elapsed+160;
                     } else elapsed+=Math.max(0,gap);
-                    const sent=writeChoice((allowMove ? "move" : "dance")+i);
+                    const sent=writeChoice(danceSymbol(i));
                     if (sent===false) {
                         stop();
                         status("Animation control unavailable",true);
@@ -2194,6 +2224,13 @@ if (choice >= 0) {
                             if (!allowMove && moving()) stop();
                             else if (!lobby) updateMovementMode();
                         }
+                    }
+                    else if (i === HIDE_WEAPONS) {
+                        hideWeaponsEdited=true;
+                        hideWeapons = !hideWeapons;
+                        saveSoon();
+                        paintButtons();
+                        if (playing >= 0 && !lobby) updateWeaponMode(false);
                     } else if (slot(i)<names.length) choose(slot(i));
                 });
                 return true;
@@ -2289,7 +2326,7 @@ if (choice >= 0) {
         let stopKey = "";
         let editingBind = "menu"
         let prefsReady = false, offline = false, prefsPanel = null, pending = null;
-        let revision = 0, volumeEdited = false, remoteVolumeEdited = false, moveEdited = false, refreshVolume = null, refreshRemoteVolume = null;
+        let revision = 0, volumeEdited = false, remoteVolumeEdited = false, moveEdited = false, hideWeaponsEdited = false, refreshVolume = null, refreshRemoteVolume = null;
         const registered = {};
         let ignoreShortcutUntil = 0;
         const lastShortcutAt = { random: 0, replay: 0, stop: 0 };
@@ -2346,7 +2383,7 @@ if (choice >= 0) {
                 bindGameplayShortcut("stop", "", old);
             }
         }
-        const settingsURL = "https://devvenheimer.github.io/DeadlockEncore/settings.html?shortcuts=4";
+        const settingsURL = "https://devvenheimer.github.io/DeadlockEncore/settings.html?shortcuts=5";
         function listenForKey(key) {
             if (!key || registered[key]) return;
             try {
@@ -2365,7 +2402,7 @@ if (choice >= 0) {
          function keyTaken(key) {
     return key === menuKey || key === randomKey || key === replayKey || key === stopKey;
 }
-        function prefs() { return {key:menuKey,volume:musicLevel,move:allowMove,random:randomKey,replay:replayKey,stop:stopKey,remoteVolume:rosterPlayback.policy.remoteVolume}; }
+        function prefs() { return {key:menuKey,volume:musicLevel,move:allowMove,random:randomKey,replay:replayKey,stop:stopKey,remoteVolume:rosterPlayback.policy.remoteVolume,hideWeapons:hideWeapons}; }
         function validPrefs(p) {
             return p && menuKeys.indexOf(p.key)>=0 && typeof p.move==="boolean"
                 && typeof p.volume==="number" && p.volume>=0 && p.volume<=100 && p.volume%5===0;
@@ -2417,6 +2454,7 @@ if (choice >= 0) {
                     listenForKey(menuKey);
                     listenForEmoteKeys();
                     if (!moveEdited && playing<0) allowMove=p.move;
+                    if (!hideWeaponsEdited && playing<0 && typeof p.hideWeapons==="boolean") hideWeapons=p.hideWeapons;
                     if (!volumeEdited && musicLevel!==p.volume) {
                         musicLevel=p.volume;
                         rosterPlayback.applyLocalVolume(musicLevel);
@@ -2435,7 +2473,7 @@ if (choice >= 0) {
                     command('bind M "cl_hud_telemetry_net_quality_graph_show 2"');
                     log("First setup bound M");
                     requestPrefs(true);
-                } else if (volumeEdited || remoteVolumeEdited || moveEdited || (p && reservedKey(p.key))) saveSoon();
+                } else if (volumeEdited || remoteVolumeEdited || moveEdited || hideWeaponsEdited || (p && reservedKey(p.key))) saveSoon();
                 log("Settings loaded");
             }
             // Release the browser between saves. A new panel reuses localStorage.
@@ -2597,10 +2635,10 @@ if (choice >= 0) {
             const p = box(make("Panel",actions,id),196,h,844,34+y);
             p.hittest = true;
             p.style.borderRadius = "7px";
-            const fontSz = action === STOP_ALL ? 15 : 17;
+            const fontSz = action === STOP_ALL ? 15 : action === HIDE_WEAPONS ? 15 : 17;
             const text = label(p,id+"Text","",0,Math.round((h-22)/2),196,24,fontSz,"#ffffff");
             function paint(hover) {
-                const on = (action === MOVE && allowMove) || (picking && bindActions[action]===editingBind);
+                const on = (action === MOVE && allowMove) || (action === HIDE_WEAPONS && hideWeapons) || (picking && bindActions[action]===editingBind);
                 const isStop = action === STOP || action === STOP_ALL;
                 const armed = action === STOP_ALL && stopAllArmed;
                 const accent = armed ? "#ffb8be" : isStop ? "#ff969e" : "#75cfff";
@@ -2610,6 +2648,7 @@ if (choice >= 0) {
                     : on ? (hover ? "#168ddc" : "#0969ad") : (hover ? "#1d4978" : "#101c34f5");
                 text.text = action === RANDOM ? "Random Dance" :
                     action === REPLAY ? "Replay Last" :
+                    action === HIDE_WEAPONS ? (on ? "Hide weapons   ON" : "Hide weapons   OFF") :
                     action === STOP_ALL ? stopAllLabel :
                     bindActions[action] ? keyLabel(bindActions[action]) : action === STOP ? "Force stop" :
                     (on ? "Move & dance   ON" : "Move & dance   OFF");
@@ -2625,6 +2664,7 @@ if (choice >= 0) {
         const paintBind = button("EncoreBind",BIND,138,42);
         const paintRandom = button("EncoreRandom",RANDOM,266,42);
         const paintReplay = button("EncoreReplay",REPLAY,316,42);
+        const paintHideWeapons = button("EncoreHideWeapons",HIDE_WEAPONS,366,42);
         let extraOpen = false, remoteVolDrag = false;
         const relayBadge = box(make("Panel", actions, "EncoreRelayStatus"), 236, 34, 0, 0);
         relayBadge.style.borderRadius = "7px";
@@ -3031,7 +3071,7 @@ if (choice >= 0) {
         audienceRow(320, "Whose dances I see", "seeDanceTeam", "seeDanceEnemy", false);
         audienceRow(388, "Whose music I hear", "hearMusicTeam", "hearMusicEnemy", false);
         function paintButtons() {
-            paintMove(false); paintStop(false); paintStopAll(false); paintBind(false); paintRandom(false); paintReplay(false);
+            paintMove(false); paintStop(false); paintStopAll(false); paintBind(false); paintRandom(false); paintReplay(false); paintHideWeapons(false);
             paintExtraToggle(false); paintRandomKey(false); paintReplayKey(false); paintStopKey(false);
             for (let i = 0; i < policyPainters.length; i++) policyPainters[i]();
         }
@@ -3258,7 +3298,7 @@ if (choice >= 0) {
                     function pulse() {
                         if (!stillActive()) return;
                         const now = Date.now();
-                        const sent = writeChoice((allowMove ? "move" : "dance") + danceIdx);
+                        const sent = writeChoice(danceSymbol(danceIdx));
                         if (sent === false) { stop(); return; }
                         attempts++;
                         if (!sent) rejected++;

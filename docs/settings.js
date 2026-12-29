@@ -22,7 +22,8 @@
         const replay=p.replay===random ? "" : optional(p.replay);
         const stop=p.stop===random || p.stop===replay ? "" : optional(p.stop);
         const remoteVolume=validVol(p.remoteVolume) ? p.remoteVolume : 50;
-        return {key:p.key, volume:p.volume, move:p.move, random, replay, stop, remoteVolume};
+        const hideWeapons=typeof p.hideWeapons === "boolean" ? p.hideWeapons : false;
+        return {key:p.key, volume:p.volume, move:p.move, random, replay, stop, remoteVolume, hideWeapons};
     }
     function sync() {
         if (!location.hash || location.hash.length > 512) return;
@@ -33,14 +34,15 @@
             n = req.n;
             if (req.save !== undefined) {
                 if (!valid(req.save)) throw Error();
-                // Older wheels omit Stop or remoteVolume. Only an explicit value changes them.
-                if (req.save.stop === undefined || req.save.remoteVolume === undefined) {
+                // Older wheels omit Stop, remoteVolume or hideWeapons. Only an explicit value changes them.
+                if (req.save.stop === undefined || req.save.remoteVolume === undefined || req.save.hideWeapons === undefined) {
                     const previous = localStorage.getItem(name);
                     if (previous) {
                         try {
                             const prev = JSON.parse(previous);
                             if (req.save.stop === undefined) req.save.stop = prev.stop;
                             if (req.save.remoteVolume === undefined) req.save.remoteVolume = prev.remoteVolume;
+                            if (req.save.hideWeapons === undefined) req.save.hideWeapons = prev.hideWeapons;
                         } catch (_) {}
                     }
                 }

@@ -41,11 +41,11 @@ Encore saves settings on your PC. On Windows, check these two locations.
 | What | Where |
 | --- | --- |
 | Actual wheel shortcut | `<Steam>\userdata\<account ID>\1422450\local\cfg\user_keys_0_slot0.vcfg` for the first slot. A synced copy can also appear in `1422450\remote\user_keys.vcfg`. |
-| Menu key label, emote shortcuts, music volume and Move & dance | Steam's browser storage under `%LOCALAPPDATA%\Steam\htmlcache\Default\Local Storage\leveldb` |
+| Menu key label, emote shortcuts, music volume, Others' Music volume, Move & dance and Hide weapons | Steam's browser storage under `%LOCALAPPDATA%\Steam\htmlcache\Default\Local Storage\leveldb` |
 
 If you forget the shortcut, open the keybind file in a text editor and search for `cl_hud_telemetry_net_quality_graph_show 2`. The key on that line opens the wheel. Use the game to change it.
 
-Multiplayer sharing controls, the Stop key label and Others' Music volume are held by the current HUD. Check them again after reloading. Game bindings can outlast the HUD. Individual mutes reset when you enter a different room.
+Multiplayer sharing controls are held by the current HUD. Check them again after reloading. Game bindings can outlast the HUD. Individual mutes reset when you enter a different room.
 
 The browser entry is called `deadlock.encore` under `https://devvenheimer.github.io`.
 
