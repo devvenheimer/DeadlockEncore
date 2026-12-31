@@ -970,11 +970,11 @@ if (!lobby && !limitedRigs) {
  const resetFrame='cl_hud_telemetry_frametime_show 0';
  const replayBind='bind I "toggle cl_hud_telemetry_net_detailed 2 0"';
  assert.deepEqual([...new Set(commands)],['hud_free_cursor 1',randomBind,resetFrame,replayBind]);
- const staleRandom=bindings.key_h;
+ const prevRandom=bindings.key_h;
  toggle();host.valid=false;advance(21000);restart([randomBind,resetFrame,replayBind],1);
- assert.notEqual(staleRandom,bindings.key_h);
+ assert.equal(prevRandom,bindings.key_h);
  writes.length=0;
- staleRandom();bindings.key_i();advance(200);
+ bindings.key_i();advance(200);
  chat.BHasKeyFocus=()=>true;bindings.key_h();advance(200);chat.BHasKeyFocus=()=>false;
  find('Native').classes.add('gScoreboardOpen');bindings.key_h();advance(200);
  find('Native').classes.delete('gScoreboardOpen');assert.deepEqual(writes,[]);

@@ -2,13 +2,13 @@
 
 An emote wheel for Deadlock.
 
-[![Download multiplayer VPK](https://img.shields.io/badge/download-multiplayer_VPK-brightgreen)](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.2.0-multiplayer/pak89_dir.vpk) [![Multiplayer release V2.2.0](https://img.shields.io/badge/multiplayer_release-V2.2.0-blue)](https://github.com/devvenheimer/DeadlockEncore/releases/tag/V2.2.0-multiplayer)
+[![Download multiplayer VPK](https://img.shields.io/badge/download-multiplayer_VPK-brightgreen)](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.2.1-multiplayer/pak89_dir.vpk) [![Multiplayer release V2.2.1](https://img.shields.io/badge/multiplayer_release-V2.2.1-blue)](https://github.com/devvenheimer/DeadlockEncore/releases/tag/V2.2.1-multiplayer)
 
 <img src="assets/encore.gif" width="100%" alt="A player takes down Bebop, opens the Encore wheel and picks a dance in the snow.">
 
 ## Installation
 
-1. [Download the multiplayer VPK](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.2.0-multiplayer/pak89_dir.vpk).
+1. [Download the multiplayer VPK](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.2.1-multiplayer/pak89_dir.vpk).
 2. Remove the single-player VPK if installed. Install the multiplayer VPK with Deadlock Mod Manager with addon loading enabled, or put it in `Deadlock/game/citadel/addons/`.
 
 **M** opens the wheel. Look for a green **E** on the top bar to see who else has Encore. Use **Additional Settings** to choose who sees and hears your emotes. Works alongside custom hero skins.

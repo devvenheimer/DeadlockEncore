@@ -244,6 +244,10 @@ function resolvePeerPlayback(globalSee, globalHear, muteEntry) {
         p.text = text;
         return p;
     }
+    // Keep global bindings independent of the mount's panel and playback closures.
+    function keyDispatcher(handlers, key) {
+        return () => { if (handlers[key]) handlers[key](); };
+    }
     function mount() {
         if (!valid(host)) return;
         let hud = host.GetParent();
@@ -312,7 +316,7 @@ function resolvePeerPlayback(globalSee, globalHear, muteEntry) {
         hint.style.verticalAlign = "center";
         hint.style.marginTop = "26%";
         let readyUntil = Date.now()+6000;
-        const ENCORE_VERSION = "2.2.0";
+        const ENCORE_VERSION = "2.2.1";
         const VERSION_URL = "https://relay.243521.xyz/version";
         function isNewerVersion(latest, cur) {
             const a = String(latest || "").split(".").map(Number);
@@ -513,6 +517,8 @@ const rosterPlayback = (function () {
                 pending: false,
                 touched: false,
                 needsRestore: false,
+                needsRestoreSince: 0,
+                absentSince: null,
                 panel: null,
                 startedAt: 0,
                 lastDance: -1,
@@ -530,7 +536,8 @@ const rosterPlayback = (function () {
     const NUM_V3_SLOTS = 4;
     const v3Slots = [];
     for (let s = 0; s < NUM_V3_SLOTS; s++) {
-        v3Slots.push({ idx: s, heroId: 0, m3dHandle: null, danceId: -1, stopTimer: 0 });
+        v3Slots.push({ idx: s, heroId: 0, m3dHandle: null, danceId: -1, stopTimer: 0,
+            starting: false, releasing: false, visible: false, audible: false });
     }
     function getV3Slot(heroId) {
         for (let s = 0; s < NUM_V3_SLOTS; s++) {
@@ -549,7 +556,22 @@ const rosterPlayback = (function () {
         }
         // Evict slot 0 if >4 simultaneous remote dancers
         const ev = v3Slots[0];
-        if (ev.heroId && states[ev.heroId]) releaseV3Slot(ev.heroId, "evict");
+        // A delayed release would either leak the old handle or silence the new owner.
+        const old = states[ev.heroId];
+        ++ev.stopTimer;
+        if (ev.m3dHandle != null) stopSound(ev.heroId, ev.m3dHandle);
+        ev.m3dHandle = null;
+        ev.danceId = -1;
+        ev.starting = ev.releasing = false;
+        fireBrief(ev.heroId, old, "amute");
+        fireSlotCmd(ev.idx, "hideoff");
+        // A pending begin() or unrelated policy refresh must not steal the slot back.
+        ++old.ticket;
+        old.pending = old.touched = old.audioMuted = false;
+        old.activeToken = 0;
+        old.active = old.audioActive = old.lastDance = -1;
+        old.lastUntil = 0;
+        old.panel = null;
         ev.heroId = heroId;
         return ev;
     }
@@ -571,9 +593,21 @@ const rosterPlayback = (function () {
     }
     $.Schedule(0.5, captureLocalEnt);
     function startV3Slot(heroId, state, danceId, allowSee, allowHear) {
-        captureLocalEnt();
         const sl = allocV3Slot(heroId);
+        // The 30 ms start is already owned by this slot. A policy edit must
+        // neither cancel that callback nor re-select the track on a live handle.
+        if (!sl.releasing && sl.danceId === danceId && (sl.starting || sl.m3dHandle != null)) {
+            if (sl.audible !== allowHear) fireBrief(heroId, state, allowHear ? "aunmute" : "amute");
+            if (sl.visible !== allowSee) fireSlotCmd(sl.idx, allowSee ? "on" : "audio_only");
+            sl.audible = allowHear;
+            sl.visible = allowSee;
+            return;
+        }
+        captureLocalEnt();
         sl.stopTimer++;
+        sl.releasing = false;
+        sl.visible = allowSee;
+        sl.audible = allowHear;
         const wantMute = !allowHear;
         fireBrief(heroId, state, wantMute ? "amute" : "aunmute");
         fireBrief(heroId, state, "audio_" + danceId);
@@ -586,8 +620,10 @@ const rosterPlayback = (function () {
             sl.danceId = danceId;
             // Brief 1-frame delay so encore_r{hero}_audio_track opvar lands before track_1 index read
             const tok = sl.stopTimer;
+            sl.starting = true;
             $.Schedule(0.03, () => {
                 if (closed || sl.heroId !== heroId || sl.stopTimer !== tok) return;
+                sl.starting = false;
                 try {
                     sl.m3dHandle = PlayUISoundEvent("Encore.S" + sl.idx + ".R" + heroId + ".M3D");
                     log("V3 slot " + sl.idx + " started Encore.S" + sl.idx + ".R" + heroId + ".M3D dance=" + danceId + " see=" + allowSee + " hear=" + allowHear + " h=" + sl.m3dHandle);
@@ -600,6 +636,9 @@ const rosterPlayback = (function () {
     function releaseV3Slot(heroId, reason) {
         const sl = getV3Slot(heroId);
         if (!sl) return;
+        if (sl.releasing && reason !== "respawn" && reason !== "force-stop-all") return;
+        sl.releasing = true;
+        sl.starting = false;
         const tok = ++sl.stopTimer;
         const st = states[heroId];
         if (st) fireBrief(heroId, st, "amute");
@@ -615,6 +654,7 @@ const rosterPlayback = (function () {
             fireSlotCmd(sl.idx, "release");
             sl.heroId = 0;
             sl.danceId = -1;
+            sl.releasing = false;
             log("V3 slot " + sl.idx + " released hero=" + heroId);
         });
     }
@@ -696,7 +736,8 @@ const rosterPlayback = (function () {
         state.touched = false;
         state.busy = Date.now() + BUSY_COOLDOWN_MS;
         log("Roster hero " + heroId + " stop " + reason + " cycle " + token);
-        if (reason !== "switch") releaseV3Slot(heroId, reason);
+        if (reason !== "switch" && !(reason === "policy-hide" && state.audioActive >= 0))
+            releaseV3Slot(heroId, reason);
     }
 
     // Runs on a LIVE respawned hero (or Force stop all) to actively overwrite 0x03fe01 -> 0xffffff!
@@ -725,11 +766,19 @@ const rosterPlayback = (function () {
         }
     }
 
+    function awaitRestore(state) {
+        if (!state.needsRestore) {
+            state.needsRestore = true;
+            state.needsRestoreSince = Date.now();
+            state.absentSince = null;
+        }
+        wakeMonitor();
+    }
+
     function cancel(heroId, state, reason) {
         const wasVisual = !!(state.activeToken || state.touched || state.pending);
         if ((reason === "dead" || reason === "clear" || reason === "target-lost") && wasVisual) {
-            state.needsRestore = true;
-            wakeMonitor();
+            awaitRestore(state);
         }
         const forceClear = reason === "dead" || reason === "target-lost" || reason === "clear" || reason === "remote-stop";
         state.lastDance = -1;
@@ -758,7 +807,7 @@ const rosterPlayback = (function () {
             if (liveRow) {
                 pulseRestoreWhite(id, state, "force-stop-all");
             } else {
-                state.needsRestore = true;
+                awaitRestore(state);
                 cancelVisual(id, state, "force-stop-all", true);
             }
         }
@@ -891,7 +940,7 @@ const rosterPlayback = (function () {
                 if (!states[id]) continue;
                 if (id === localHero || counts[id] !== 1) continue;
                 if (isBotRow(entry.panel, id, hideout)) continue;
-                if (entry.dead) {
+                if (entry.dead && !entry.disconnected) {
                     deadIds[id] = true;
                     continue;
                 }
@@ -930,8 +979,8 @@ const rosterPlayback = (function () {
         state.lastEnemy = row.enemy;
         state.needsRestore = false;
 
-        if (!playback.keepAudioRunning && muted && muted.dance && muted.music)
-            stopAudio(heroId, state, "player-mute");
+        if (!playback.keepAudioRunning)
+            stopAudio(heroId, state, "policy-disabled");
         else syncAudio(heroId, state, danceId, allowSee && !playback.silentMute, allowSee);
 
         if (!allowSee) {
@@ -1092,11 +1141,14 @@ const rosterPlayback = (function () {
         }
         if (live) {
             const roster = scanRoster();
+            const now = Date.now();
             for (let i = 0; i < trackedIds.length; i++) {
                 const id = trackedIds[i];
                 const state = states[id];
                 if (!state.activeToken && !state.pending && state.audioActive < 0 && state.lastDance < 0 && !state.touched && !state.needsRestore) continue;
                 if (roster && roster.deadIds && roster.deadIds[id]) {
+                    // A confirmed death is not a disconnect, even on a long respawn.
+                    state.absentSince = null;
                     if (state.activeToken || state.pending || state.audioActive >= 0 || state.lastDance >= 0 || state.touched) {
                         cancel(id, state, "dead");
                     }
@@ -1106,6 +1158,11 @@ const rosterPlayback = (function () {
                 if (!row) {
                     if (state.activeToken || state.pending || state.audioActive >= 0 || state.lastDance >= 0 || state.touched) {
                         cancel(id, state, "target-lost");
+                    }
+                    if (state.needsRestore) {
+                        if (roster && state.absentSince === null) state.absentSince = now;
+                        if ((roster && now - state.absentSince >= 20000) ||
+                            now - state.needsRestoreSince >= 120000) state.needsRestore = false;
                     }
                     continue;
                 }
@@ -1121,10 +1178,7 @@ const rosterPlayback = (function () {
                 }
             }
         }
-        if (live) {
-            monitorScheduled = true;
-            $.Schedule(MONITOR_ACTIVE_S, monitor);
-        }
+        if (live) wakeMonitor();
     }
 
     $.Schedule(0.15, () => applyRemoteVolume(policy.remoteVolume));
@@ -1134,6 +1188,16 @@ const rosterPlayback = (function () {
 let relayBadgeUpdater = null;
 const pair=(function(){
     const relayUrl="https://relay.243521.xyz/bridge";
+    let outageDelay = 0.5, checkDue = 0, checkToken = 0;
+    function scheduleCheck(delay) {
+        const token = ++checkToken;
+        checkDue = Date.now() + delay * 1000;
+        $.Schedule(delay, () => { if (!closed && token === checkToken) check(); });
+    }
+    function wakeCheck() {
+        outageDelay = 0.5;
+        if (checkDue > Date.now() + 250) scheduleCheck(0.25);
+    }
     let last="",panel=null,roomInfo=null,closed=false,retry=0,live=0,heard=false;
     let dance=-1,sentTo="",command=0,sentAt=0,ack=0,peerCount=0,pingMs=-1,connState="standby";
     const activeHeroes=Object.create(null);
@@ -1380,6 +1444,7 @@ const pair=(function(){
     }
 
     function drop(){
+        heard=false;
         clearAllPeers();
         clearPeerRoles();
         syncTopBarBadges(false);
@@ -1433,6 +1498,7 @@ const pair=(function(){
 
     function send(id, roster){
         try{
+            if (!closed && id >= 0) wakeCheck();
             if(closed||!valid(panel)||!roomInfo)return;
             const duration = playOnceMs[id] || 0;
             const remaining = duration ? Math.min(duration, Math.max(0, Math.ceil(start+duration-Date.now()))) : 0;
@@ -1457,6 +1523,7 @@ const pair=(function(){
         const state=p[2];
         live=Date.now();
         heard=true;
+        if (state==="OK" || state==="PR" || state==="EV") wakeCheck();
         if(state==="OK"){
             peerCount=Math.max(0,Number(p[3])||0);
             ack=Number(p[4])||ack;
@@ -1543,8 +1610,10 @@ const pair=(function(){
     function check(){
         if(closed)return;
         if(!current()){close();return;}
+        let fast = playing >= 0;
         try{
             const t=scanRoom(),now=Date.now();
+            if(t && t.hideout) fast=true; // scanRoom requires at least one other human.
             if(!t){
                 if(panel)drop();
                 status("","standby");
@@ -1563,15 +1632,23 @@ const pair=(function(){
                 send(playing,t);
             }
             refreshRosterBadges(t);
-            const nextCheck = !t ? 0.50
-                : (t.hideout || playing >= 0 || !heard || !valid(panel)) ? 0.25
-                : 0.50;
-            $.Schedule(nextCheck,check);
-            return;
+            if(heard && valid(panel) && now>=retry && connState!=="error" && connState!=="connecting") fast=true;
+            // Standby with no room still needs to discover arriving players.
+            if(!fast && !t && now>=retry) {
+                outageDelay=0.5;
+                scheduleCheck(0.5);
+                return;
+            }
         }catch(e){fail("Relay unavailable",8000);}
-        $.Schedule(.50,check);
+        if(fast) {
+            outageDelay=0.5;
+            scheduleCheck(0.25);
+        }else{
+            scheduleCheck(outageDelay);
+            outageDelay=Math.min(4, outageDelay*2);
+        }
     }
-    $.Schedule(.25,check);
+    scheduleCheck(.25);
     return {send,close,syncPolicy,refreshBadge:emitBadge,playerMute,refreshMutes:()=>syncTopBarBadges(false)};
 })();
 
@@ -1649,16 +1726,40 @@ let hideWeapons = false;
         const heroNames={"1": "hero_inferno", "2": "hero_gigawatt", "3": "hero_hornet", "4": "hero_ghost", "6": "hero_atlas", "7": "hero_wraith", "8": "hero_forge", "10": "hero_chrono", "11": "hero_dynamo", "12": "hero_kelvin", "13": "hero_haze", "14": "hero_astro", "15": "hero_bebop", "16": "hero_nano", "17": "hero_orion", "18": "hero_krill", "19": "hero_shiv", "20": "hero_tengu", "25": "hero_warden", "27": "hero_yamato", "31": "hero_lash", "35": "hero_viscous", "50": "hero_synth", "52": "hero_mirage", "58": "hero_viper", "60": "hero_magician", "63": "hero_vampirebat", "64": "hero_drifter", "65": "hero_priest", "66": "hero_frank", "67": "hero_bookworm", "69": "hero_doorman", "72": "hero_punkgoat", "76": "hero_necro", "77": "hero_fencer", "78": "hero_deadpack", "79": "hero_familiar", "80": "hero_werewolf", "81": "hero_unicorn", "84": "hero_ratking", "85": "hero_chessmaster", "86": "hero_artist", "87": "hero_nurse", "88": "hero_baba"};
         const firstSlotTarget=null;
         if (!firstSlotTarget) log("Hero-name targeting active for all slots");
+        let targetCache = null;
+        function stillUnique(cached) {
+            // Recheck the existing badges without traversing the TopBar. A peer can
+            // switch to our hero mid-burst, making a named write ambiguous.
+            for (let i=0; i<cached.peers.length; i++) {
+                const badge=cached.peers[i];
+                if (!valid(badge)) return false;
+                const id=Number(badge.heroid);
+                if (!(id>0) || id===cached.hero) return false;
+            }
+            return true;
+        }
         function directTarget(trace, failure) {
             try {
+                const cached = targetCache;
+                targetCache = null;
                 for (let p=host;valid(p);p=p.GetParent()) {
                     if (p.BHasClass("watching_broadcast") || p.BHasClass("replay_playback")) return "";
+                }
+                const now = Date.now();
+                if (!trace && !failure && cached && now >= cached.at && now - cached.at < 120 &&
+                    valid(cached.top) && valid(cached.row) && valid(cached.badge) &&
+                    cached.row.id === cached.slot && cached.row.BHasClass("LocalPlayer") &&
+                    !cached.row.BHasClass("Dead") && !cached.row.BHasClass("Disconnected") &&
+                    Number(cached.badge.heroid) === cached.hero && stillUnique(cached)) {
+                    targetCache = cached;
+                    return cached.target;
                 }
                 const top=hud.FindChildTraverse("TopBar");
                 if (!valid(top)) return "";
                 // Walk the actual roster, including hidden Hideout panels. Skip
                 // children of player rows so extra badges are never candidates.
                 const stack=[top], heroes={};
+                const peers=[];
                 let local=null, unknown=0;
                 while (stack.length) {
                     const p=stack.pop();
@@ -1670,8 +1771,8 @@ let hideWeapons = false;
                         else unknown++;
                         if (p.BHasClass("LocalPlayer")) {
                             if (local || p.BHasClass("Disconnected") || p.BHasClass("Dead")) return "";
-                            local={slot:p.id,hero:id};
-                        }
+                            local={slot:p.id,hero:id,row:p,badge:badge};
+                        } else peers.push(badge);
                         continue;
                     }
                     const children=p.Children()||[];
@@ -1686,19 +1787,29 @@ let hideWeapons = false;
                 if (trace) log("Local "+local.slot+" hero "+local.hero+" target "+
                     (target || "unresolved")+" matching "+(heroes[local.hero]||0)+" unknown "+unknown);
                 if (!target) return "";
-                return {name:target,key:local.slot+"/"+local.hero+"/"+target};
+                local.target = {name:target,key:local.slot+"/"+local.hero+"/"+target};
+                local.at = now;
+                local.top = top;
+                local.peers = peers;
+                targetCache = local;
+                return local.target;
             } catch (e) { log("Local slot unavailable: "+e); }
             return "";
         }
         // false means the local target is unsafe. null means a rejected scene write.
         function writeChoice(value) {
             try {
-                if (!valid(controller) || !sceneReady || !selectedTarget) return false;
+                if (!valid(controller) || !sceneReady || !selectedTarget) { targetCache=null; return false; }
                 const currentTarget=directTarget(false);
-                if (!currentTarget || currentTarget.key!==selectedTarget.key) return false;
+                if (!currentTarget || currentTarget.key!==selectedTarget.key) { targetCache=null; return false; }
                 const local=currentTarget.name;
-                return controller.SetAG2ControlParameterSymbol(local,"emote","footlights_"+value)===false ? null : true;
+                if (controller.SetAG2ControlParameterSymbol(local,"emote","footlights_"+value)===false) {
+                    targetCache=null;
+                    return null;
+                }
+                return true;
             } catch (e) {
+                targetCache=null;
                 log("Animation selection unavailable: "+e);
                 return null;
             }
@@ -1706,6 +1817,7 @@ let hideWeapons = false;
         // END SCENE ADAPTER
         let sceneNumber=0;
         function releaseController(keepTarget=false) {
+            targetCache=null;
             if (lobby) return;
             // Invalidate callbacks before Panorama starts tearing down the scene.
             const stale = sceneHost, oldPanel = controller, id = sceneNumber;
@@ -1797,6 +1909,7 @@ let hideWeapons = false;
                 (b.BHasClass("DownActivated") && !b.BHasClass("HasUpAction"))));
         }
         function stop(force) {
+            targetCache=null;
             silence();
             lastFormState = "";
             const active = playing >= 0 || pendingSwitch;
@@ -1916,6 +2029,7 @@ caption.text = wheelHint (slot(i), playing >= 0 , unavailable(slot(i)) )
             }
         }
         function show() {
+            ensureWedges();
             disarmStopAll();
             releaseId++;
             try {
@@ -2037,6 +2151,7 @@ if (attempts > 50){
     }
 }
         function requestDance(i,target) {
+            targetCache=null;
             const switching = !lobby && (playing>=0 || pendingSwitch) && selectedTarget && selectedTarget.key===target.key;
             const direct = false;
             pendingSwitch=!!switching;
@@ -2253,20 +2368,23 @@ if (choice >= 0) {
         }
         function target(i,x,y,width,height) {
             const p = box(make("Panel",wheel,""),width,height,x,y);
-            p.hittest = true;
+            p.hittest = slot(i)<names.length;
             wedges.push({panel:p,i:i});
             p.style.backgroundColor = "#ffffff01";
             p.SetPanelEvent("onmouseover",()=>{ if (wheel.visible) showPreview(i); });
             p.SetPanelEvent("onmouseout",()=>{ if (wheel.visible && preview === i) showPreview(-1); });
             bindClick(p,i);
         }
-        for (let y=0;y<540;y+=12) {
-            let from=0, slot=-1;
-            for (let x=0;x<=540;x+=4) {
-                const i=hit(x+2-270,y+6-270);
-                if (i !== slot) {
-                    if (slot>=0) target(slot,from,y,x-from,12);
-                    slot=i; from=x;
+        function ensureWedges() {
+            if (wedges.length) return;
+            for (let y=0;y<540;y+=12) {
+                let from=0, slot=-1;
+                for (let x=0;x<=540;x+=4) {
+                    const i=hit(x+2-270,y+6-270);
+                    if (i !== slot) {
+                        if (slot>=0) target(slot,from,y,x-from,12);
+                        slot=i; from=x;
+                    }
                 }
             }
         }
@@ -2327,7 +2445,8 @@ if (choice >= 0) {
         let editingBind = "menu"
         let prefsReady = false, offline = false, prefsPanel = null, pending = null;
         let revision = 0, volumeEdited = false, remoteVolumeEdited = false, moveEdited = false, hideWeaponsEdited = false, refreshVolume = null, refreshRemoteVolume = null;
-        const registered = {};
+        const keyHandlers = hud.__encoreKeyHandlers || (hud.__encoreKeyHandlers = Object.create(null));
+        for (const key of Object.keys(keyHandlers)) keyHandlers[key] = null;
         let ignoreShortcutUntil = 0;
         const lastShortcutAt = { random: 0, replay: 0, stop: 0 };
         function triggerShortcut(action, source) {
@@ -2385,14 +2504,14 @@ if (choice >= 0) {
         }
         const settingsURL = "https://devvenheimer.github.io/DeadlockEncore/settings.html?shortcuts=5";
         function listenForKey(key) {
-            if (!key || registered[key]) return;
+            if (!key || keyHandlers[key]) return;
             try {
-                $.RegisterKeyBind("", keyCode(key), ()=>{
+                if (!(key in keyHandlers)) $.RegisterKeyBind("", keyCode(key), keyDispatcher(keyHandlers, key));
+                keyHandlers[key] = ()=>{
                     if (!current() || picking || finishing) return;
                     if (menuKey===key) toggle();
                     else if (Date.now() >= ignoreShortcutUntil) handleEmoteKey(key);
-                });
-                registered[key] = true;
+                };
             } catch (_) {}
         }
         function reservedKey(key) {
@@ -2407,6 +2526,8 @@ if (choice >= 0) {
             return p && menuKeys.indexOf(p.key)>=0 && typeof p.move==="boolean"
                 && typeof p.volume==="number" && p.volume>=0 && p.volume<=100 && p.volume%5===0;
         }
+        const storageDelays = [20, 60, 180];
+        let storageFailures = 0;
         function storageError() {
             pending = null;
             if (valid(prefsPanel)) prefsPanel.DeleteAsync(0);
@@ -2416,8 +2537,8 @@ if (choice >= 0) {
             paintButtons();
             log("Settings unavailable. Use Menu key to retry.");
             const attempt=revision;
-            if (!prefsReady) $.Schedule(20,()=>{
-                if (current() && offline && revision===attempt) requestPrefs(false);
+            if (!prefsReady && storageFailures < storageDelays.length) $.Schedule(storageDelays[storageFailures++],()=>{
+                if (current() && offline && revision===attempt) requestPrefs(false, true);
             });
         }
         function onPrefs(panel,title) {
@@ -2437,6 +2558,7 @@ if (choice >= 0) {
             }
             pending=null;
             offline=false;
+            storageFailures=0;
             if (!saved) {
                 prefsReady=true;
                 if (p) {
@@ -2486,8 +2608,10 @@ if (choice >= 0) {
             paintButtons();
             if (wheel.visible) showPreview(preview);
         }
-        function requestPrefs(save) {
+        function requestPrefs(save, automaticRetry=false) {
             if (!current()) return;
+            if (!automaticRetry) storageFailures=0;
+            const request={n:++revision};
             try {
                 if (!valid(prefsPanel) || offline) {
                     if (valid(prefsPanel)) prefsPanel.DeleteAsync(0);
@@ -2496,7 +2620,6 @@ if (choice >= 0) {
                     $.RegisterEventHandler("HTMLTitle",prefsPanel,onPrefs);
                 }
                 offline=false;
-                const request={n:++revision};
                 if (save) request.save=prefs();
                 pending=request;
                 prefsPanel.SetURL(settingsURL+"#"+encodeURIComponent(JSON.stringify(request)));
@@ -2716,6 +2839,7 @@ if (choice >= 0) {
 
         function setExtraOpen(open) {
             extraOpen = !!open;
+            if (extraOpen && offline && !pending) requestPrefs(prefsReady);
             extraPanel.visible = extraOpen;
             if (!extraOpen) setMuteOpen(false);
             if (!extraOpen && picking && editingBind !== "menu") closePicker();
@@ -3123,7 +3247,7 @@ if (choice >= 0) {
         function toggle() {
             if (!current() || modal() || picking) return;
             const now = Date.now();
-            if (now - lastToggle < 120) return;
+            if (now - lastToggle < 90) return;
             lastToggle = now;
             if (wheel.visible) { hide(); return; }
             paintButtons();
@@ -3136,10 +3260,10 @@ if (choice >= 0) {
         let stopKeyPanel = null, stopKeyHigh = false;
         let detKeyPanel = null, detReady = false, detRest = false, detActive = false;
         const detInitAt = Date.now() + 350;
-        function panelShown(p) {
+        let keyParent = null, stopKeyParent = null, detKeyParent = null;
+        function panelShown(p, par) {
             if (!valid(p) || !p.visible) return false;
             if (typeof p.BHasClass === "function" && p.BHasClass("Hidden")) return false;
-            const par = p.GetParent();
             if (valid(par)) {
                 if (!par.visible) return false;
                 if (typeof par.BHasClass === "function" && par.BHasClass("Hidden")) return false;
@@ -3164,24 +3288,29 @@ if (choice >= 0) {
             } catch (_) {}
         }
         function keyTick(now) {
-            if (now >= findAt && (!valid(keyPanel) || !valid(stopKeyPanel) || !valid(detKeyPanel))) {
+            if (now >= findAt) {
                 findAt = now + 1500;
-                if (!valid(keyPanel)) {
-                    keyPanel = hud.FindChildTraverse("net_quality_in_graph");
-                    if (valid(keyPanel)) keyHigh = panelShown(keyPanel);
-                }
-                if (!valid(stopKeyPanel)) {
-                    stopKeyPanel = hud.FindChildTraverse("frame_time_label");
-                    if (valid(stopKeyPanel)) stopKeyHigh = panelShown(stopKeyPanel);
-                }
+                const findMenu = !valid(keyPanel), findStop = !valid(stopKeyPanel);
+                if (findMenu) keyPanel = hud.FindChildTraverse("net_quality_in_graph");
+                if (findStop) stopKeyPanel = hud.FindChildTraverse("frame_time_label");
                 if (!valid(detKeyPanel)) {
                     detKeyPanel = hud.FindChildTraverse("net_numbers_detailed");
                     detReady = false;
                     detActive = false;
                 }
+                // Refresh occasionally in case the game reparented a live panel.
+                keyParent = valid(keyPanel) ? keyPanel.GetParent() : null;
+                stopKeyParent = valid(stopKeyPanel) ? stopKeyPanel.GetParent() : null;
+                detKeyParent = valid(detKeyPanel) ? detKeyPanel.GetParent() : null;
+                if (findMenu && valid(keyPanel)) keyHigh = panelShown(keyPanel, keyParent);
+                if (findStop && valid(stopKeyPanel)) stopKeyHigh = panelShown(stopKeyPanel, stopKeyParent);
+            } else {
+                if (keyParent && !valid(keyParent) && valid(keyPanel)) keyParent = keyPanel.GetParent();
+                if (stopKeyParent && !valid(stopKeyParent) && valid(stopKeyPanel)) stopKeyParent = stopKeyPanel.GetParent();
+                if (detKeyParent && !valid(detKeyParent) && valid(detKeyPanel)) detKeyParent = detKeyPanel.GetParent();
             }
-            const mHigh = panelShown(keyPanel);
-            const sHigh = panelShown(stopKeyPanel);
+            const mHigh = panelShown(keyPanel, keyParent);
+            const sHigh = panelShown(stopKeyPanel, stopKeyParent);
             const mRise = mHigh && !keyHigh;
             const sRise = sHigh && !stopKeyHigh;
             keyHigh = mHigh;
@@ -3201,7 +3330,7 @@ if (choice >= 0) {
             }
 
             if (valid(detKeyPanel)) {
-                const dShown = panelShown(detKeyPanel);
+                const dShown = panelShown(detKeyPanel, detKeyParent);
                 if (!detReady) {
                     if (now >= detInitAt) {
                         detRest = dShown;
@@ -3378,7 +3507,7 @@ if (choice >= 0) {
                 log("input: "+e);
                 try { hide(); stop(); } catch (_) {}
             }
-            $.Schedule(playing < 0 && !wheel.visible ? 0.040 : 0.016,update);
+            $.Schedule(playing < 0 && !wheel.visible ? 0.050 : 0.016,update);
         }
         log("HUD ready, mouse wheel enabled / short-lived scene test");
         update();
