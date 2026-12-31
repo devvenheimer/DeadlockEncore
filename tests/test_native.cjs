@@ -166,7 +166,7 @@ assert.equal(wheel.visible,false);
 assert.equal(images.length,3);
 assert.equal(root.hittestchildren,false);
 const moves=['MoveForward','MoveRight','MoveBackwards','MoveLeft'];
-const names=['Orange Justice','Boogie Down','Take the L','Infinite Dab','Dance Moves','Wiggle','Squat Kick',"Breakin'"];
+const names=['Orange Justice','True Heart','Take the L','Infinite Dab','Dance Moves','Wiggle','Squat Kick',"Breakin'"];
 function press(...actions){
  Object.entries(keys).forEach(([a,p])=>p.classes=new Set(actions.includes(a)?['IsPressed']:[]));
 }

@@ -2,13 +2,13 @@
 
 An emote wheel for Deadlock.
 
-[![Download VPK](https://img.shields.io/badge/download-VPK-brightgreen)](#installation) [![Latest release](https://img.shields.io/badge/release-V2.0.0-blue)](https://github.com/devvenheimer/DeadlockEncore/releases) [![Downloads](https://img.shields.io/github/downloads/devvenheimer/DeadlockEncore/total)](https://github.com/devvenheimer/DeadlockEncore/releases)
+[![Download VPK](https://img.shields.io/badge/download-VPK-brightgreen)](#installation) [![Latest release](https://img.shields.io/badge/release-V2.1.0-blue)](https://github.com/devvenheimer/DeadlockEncore/releases) [![Downloads](https://img.shields.io/github/downloads/devvenheimer/DeadlockEncore/total)](https://github.com/devvenheimer/DeadlockEncore/releases)
 
 <img src="assets/encore.gif" width="100%" alt="A player takes down Bebop, opens the Encore wheel and picks a dance in the snow.">
 
 ## Installation
 
-1. Choose **[Single-player](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.0.0/pak89_dir.vpk)** or **[Multiplayer](https://github.com/devvenheimer/DeadlockEncore/tree/multiplayer)**.
+1. Choose **[Single-player](https://github.com/devvenheimer/DeadlockEncore/releases/download/V2.1.0/pak89_dir.vpk)** or **[Multiplayer](https://github.com/devvenheimer/DeadlockEncore/tree/multiplayer)**.
 2. Install one VPK with Deadlock Mod Manager with addon loading enabled, or put it in your mods folder (`Deadlock/game/citadel/addons/`).
 
 **M** opens the wheel by default. First setup can overwrite an existing M bind. Use **Menu key** to choose a spare key.
@@ -19,16 +19,16 @@ Encore uses the [network quality graph](docs/HELP.md#why-does-encore-change-the-
 
 ## Available emotes
 
-| Page 1 | Page 2 | Page 3 |
-| --- | --- | --- |
-| [Orange Justice](emotes/orange-justice) | [Groove Jam](emotes/groove-jam) | [Popular Vibe](emotes/popular-vibe) |
-| [Boogie Down](emotes/boogie-down) | [Pop Lock](emotes/pop-lock) | [I'm A Mystery](emotes/im-a-mystery) |
-| [Take the L](emotes/take-the-l) | [Zany](emotes/zany) | [Billy Bounce](emotes/billy-bounce) |
-| [Infinite Dab](emotes/infinite-dab) | [Reanimated](emotes/reanimated) | [Lunar Party](emotes/lunar-party) |
-| [Dance Moves](emotes/dance-moves) | [Boneless](emotes/boneless) | [Get Griddy](emotes/get-griddy) |
-| [Wiggle](emotes/wiggle) | [Freestylin'](emotes/freestylin) | [Scenario](emotes/scenario) |
-| [Squat Kick](emotes/squat-kick) | [Tidy](emotes/tidy) | [Rollie](emotes/rollie) |
-| [Breakin'](emotes/breakin) | [Showstopper](emotes/showstopper) | [Out West](emotes/out-west) |
+| Page 1 | Page 2 | Page 3 | Page 4 |
+| --- | --- | --- | --- |
+| [Orange Justice](emotes/orange-justice) | [Groove Jam](emotes/groove-jam) | [Popular Vibe](emotes/popular-vibe) | [Gangnam Style](emotes/gangnam-style) |
+| [True Heart](emotes/true-heart) | [Pop Lock](emotes/pop-lock) | [I'm A Mystery](emotes/im-a-mystery) | [Hips Don't Lie](emotes/hips-dont-lie) |
+| [Take the L](emotes/take-the-l) | [Zany](emotes/zany) | [Billy Bounce](emotes/billy-bounce) | [Go Mufasa](emotes/go-mufasa) |
+| [Infinite Dab](emotes/infinite-dab) | [Reanimated](emotes/reanimated) | [Lunar Party](emotes/lunar-party) | [Verve](emotes/verve) |
+| [Dance Moves](emotes/dance-moves) | [Boneless](emotes/boneless) | [Get Griddy](emotes/get-griddy) | [Smooth Moves](emotes/smooth-moves) |
+| [Wiggle](emotes/wiggle) | [Freestylin'](emotes/freestylin) | [Scenario](emotes/scenario) | [Pumpernickel](emotes/pumpernickel) |
+| [Squat Kick](emotes/squat-kick) | [Tidy](emotes/tidy) | [Rollie](emotes/rollie) | [Say So](emotes/say-so) |
+| [Breakin'](emotes/breakin) | [Showstopper](emotes/showstopper) | [Out West](emotes/out-west) | [Introducing](emotes/introducing) |
 
 ## Reporting issues
 

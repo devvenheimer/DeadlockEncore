@@ -17,8 +17,8 @@ function snapVolume(rawValue) {
 }
 
     const host = $.GetContextPanel();
-    const names = ["Orange Justice", "Boogie Down", "Take the L", "Infinite Dab", "Dance Moves", "Wiggle", "Squat Kick", "Breakin'", "Groove Jam", "Pop Lock", "Zany", "Reanimated", "Boneless", "Freestylin'", "Tidy", "Showstopper", "Popular Vibe", "I'm A Mystery", "Billy Bounce", "Lunar Party", "Get Griddy", "Scenario", "Rollie", "Out West"];
-    const recorded = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+    const names = ["Orange Justice", "True Heart", "Take the L", "Infinite Dab", "Dance Moves", "Wiggle", "Squat Kick", "Breakin'", "Groove Jam", "Pop Lock", "Zany", "Reanimated", "Boneless", "Freestylin'", "Tidy", "Showstopper", "Popular Vibe", "I'm A Mystery", "Billy Bounce", "Lunar Party", "Get Griddy", "Scenario", "Rollie", "Out West", "Gangnam Style", "Hips Don't Lie", "Go Mufasa", "Verve", "Smooth Moves", "Pumpernickel", "Say So", "Introducing"];
+    const recorded = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31];
     const playOnceMs = {"4": 8167, "7": 8567};
     const limitedRigs = /*LIMITS*/{};
     function valid(p) { try { return !!p && p.IsValid(); } catch (_) { return false; } }
@@ -1302,7 +1302,7 @@ caption.text = wheelHint (slot(i), playing >= 0 , unavailable(slot(i)) )
         function toggle() {
             if (!current() || modal() || picking) return;
             const now = Date.now();
-            if (now - lastToggle < 120) return;
+            if (now - lastToggle < 90) return;
             lastToggle = now;
             if (wheel.visible) { hide(); return; }
             paintButtons();
@@ -1315,10 +1315,10 @@ caption.text = wheelHint (slot(i), playing >= 0 , unavailable(slot(i)) )
         let stopKeyPanel = null, stopKeyHigh = false;
         let detKeyPanel = null, detReady = false, detRest = false, detActive = false;
         const detInitAt = Date.now() + 350;
-        function panelShown(p) {
+        let keyParent = null, stopKeyParent = null, detKeyParent = null;
+        function panelShown(p, par) {
             if (!valid(p) || !p.visible) return false;
             if (typeof p.BHasClass === "function" && p.BHasClass("Hidden")) return false;
-            const par = p.GetParent();
             if (valid(par)) {
                 if (!par.visible) return false;
                 if (typeof par.BHasClass === "function" && par.BHasClass("Hidden")) return false;
@@ -1347,20 +1347,23 @@ caption.text = wheelHint (slot(i), playing >= 0 , unavailable(slot(i)) )
                 findAt = now + 1500;
                 if (!valid(keyPanel)) {
                     keyPanel = hud.FindChildTraverse("net_quality_in_graph");
-                    if (valid(keyPanel)) keyHigh = panelShown(keyPanel);
+                    keyParent = valid(keyPanel) ? keyPanel.GetParent() : null;
+                    if (valid(keyPanel)) keyHigh = panelShown(keyPanel, keyParent);
                 }
                 if (!valid(stopKeyPanel)) {
                     stopKeyPanel = hud.FindChildTraverse("frame_time_label");
-                    if (valid(stopKeyPanel)) stopKeyHigh = panelShown(stopKeyPanel);
+                    stopKeyParent = valid(stopKeyPanel) ? stopKeyPanel.GetParent() : null;
+                    if (valid(stopKeyPanel)) stopKeyHigh = panelShown(stopKeyPanel, stopKeyParent);
                 }
                 if (!valid(detKeyPanel)) {
                     detKeyPanel = hud.FindChildTraverse("net_numbers_detailed");
+                    detKeyParent = valid(detKeyPanel) ? detKeyPanel.GetParent() : null;
                     detReady = false;
                     detActive = false;
                 }
             }
-            const mHigh = panelShown(keyPanel);
-            const sHigh = panelShown(stopKeyPanel);
+            const mHigh = panelShown(keyPanel, keyParent);
+            const sHigh = panelShown(stopKeyPanel, stopKeyParent);
             const mRise = mHigh && !keyHigh;
             const sRise = sHigh && !stopKeyHigh;
             keyHigh = mHigh;
@@ -1380,7 +1383,7 @@ caption.text = wheelHint (slot(i), playing >= 0 , unavailable(slot(i)) )
             }
 
             if (valid(detKeyPanel)) {
-                const dShown = panelShown(detKeyPanel);
+                const dShown = panelShown(detKeyPanel, detKeyParent);
                 if (!detReady) {
                     if (now >= detInitAt) {
                         detRest = dShown;
@@ -1553,7 +1556,7 @@ caption.text = wheelHint (slot(i), playing >= 0 , unavailable(slot(i)) )
                 log("input: "+e);
                 try { hide(); stop(); } catch (_) {}
             }
-            $.Schedule(playing < 0 && !wheel.visible ? 0.025 : 0.016,update);
+            $.Schedule(playing < 0 && !wheel.visible ? 0.050 : 0.016,update);
         }
         log("HUD ready, mouse wheel enabled / short-lived scene test");
         update();
